@@ -57,7 +57,9 @@ A step that waits for a click or an action often leads to another page by itself
 
 The mask, the highlight and the card are a native popover in the top layer, so no `z-index` or `overflow` of the page cuts them. The hole of the mask is a clip path, which lets the pointer through: when the step lets the user use the target, it is really the element that is clicked, not a copy. When it does not, a transparent layer closes the hole.
 
-Each step is a `dialog` for assistive technology, named by its title and described by its text. It takes the focus when it comes, so a screen reader reads it. It is modal only when the target cannot be used. The focus goes back at the end to the element that had it before the first step.
+The page scrolls to the target when the step opens, and again when a new size of the window, such as a rotated phone or an open keyboard, pushes the target out of view. The user can still scroll away from it.
+
+Each step is a `dialog` for assistive technology, named by its title and described by its text. It takes the focus when it comes, so a screen reader reads it, and takes it back from a page that moves it by itself, such as `FocusOnNavigate` after a change of page. It is modal only when the target cannot be used. The focus goes back at the end to the element that had it before the first step.
 
 ## Progress and errors
 
