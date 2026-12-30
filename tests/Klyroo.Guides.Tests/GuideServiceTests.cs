@@ -1,3 +1,4 @@
+using System.Threading.Channels;
 using Xunit;
 
 namespace Klyroo.Guides.Tests;
@@ -278,7 +279,8 @@ public sealed class GuideServiceTests
 
     private sealed class SlowStore : IGuideProgressStore
     {
-        public List<TaskCompletionSource> Writes { get; } = [];
+        /// <summary>The writes in the order they start. Reading one waits for it: nothing says how soon the next write follows the end of the one before.</summary>
+        public Channel<TaskCompletionSource> Writes { get; } = Channel.CreateUnbounded<TaskCompletionSource>();
         public List<string?> Kept { get; } = [];
         public bool FailLoad { get; set; }
 
@@ -288,7 +290,7 @@ public sealed class GuideServiceTests
         public async Task SaveAsync(GuideProgress progress, CancellationToken cancellationToken = default)
         {
             var write = new TaskCompletionSource();
-            Writes.Add(write);
+            Writes.Writer.TryWrite(write);
             await write.Task;
             Kept.Add(progress.StepId);
         }
@@ -306,11 +308,12 @@ public sealed class GuideServiceTests
         var next = guides.NextAsync();
         // The step is there at once, whatever the store does.
         Assert.Equal("b", guides.Step!.Id);
-        Assert.Single(store.Writes);
-        store.Writes[0].SetException(new IOException("down"));
+        var first = await store.Writes.Reader.ReadAsync(Token);
+        Assert.False(store.Writes.Reader.TryRead(out _));
+        first.SetException(new IOException("down"));
         await Assert.ThrowsAsync<IOException>(() => start);
-        Assert.Equal(2, store.Writes.Count);
-        store.Writes[1].SetResult();
+        var second = await store.Writes.Reader.ReadAsync(Token);
+        second.SetResult();
         await next;
         Assert.Equal(["b"], store.Kept);
     }
