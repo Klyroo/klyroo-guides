@@ -39,7 +39,31 @@ What runs where, what each environment needs, and the limitations of this versio
 <link rel="stylesheet" href="_content/Klyroo.Guides/klyroo-guides.css" />
 ```
 
-A `BlazorWebView` renders interactively, so no render mode is needed. The test suite does not run on a device or an emulator: test your guides on your target platforms.
+A `BlazorWebView` renders interactively, so no render mode is needed.
+
+3. On Android, a web view covers the whole screen by default: the page goes under the status bar, and the keyboard covers the fields at the bottom, with the step that points at them. Keep the page between the system bars in `MainPage.xaml`:
+
+```xml
+<ContentPage ... SafeAreaEdges="All">
+```
+
+and let the keyboard make it smaller in `App.xaml.cs`. A `WindowSoftInputMode` on `MainActivity` has no effect, because MAUI replaces it:
+
+```csharp
+using Microsoft.Maui.Controls.PlatformConfiguration.AndroidSpecific;
+using AndroidPlatform = Microsoft.Maui.Controls.PlatformConfiguration.Android;
+
+public partial class App : Microsoft.Maui.Controls.Application
+{
+    public App()
+    {
+        InitializeComponent();
+        On<AndroidPlatform>().UseWindowSoftInputModeAdjust(WindowSoftInputModeAdjust.Resize);
+    }
+}
+```
+
+Guides were tried by hand in a .NET 11 app on an Android 16 emulator: steps, a change of page, the progress after a restart, the back button, the keyboard and rotation. iOS, Mac Catalyst, Windows and screen readers on a phone were not. The test suite does not run on a device or an emulator: test your guides on your target platforms.
 
 There are no native MAUI controls. A native app can use `Klyroo.Guides.Core` and draw the steps itself.
 

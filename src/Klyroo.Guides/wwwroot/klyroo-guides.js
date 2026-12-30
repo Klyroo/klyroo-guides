@@ -44,6 +44,14 @@ export function maskPath(viewport, hole, radius = 8) {
   return `${outer}M${x + r} ${y}H${x + w - r}A${r} ${r} 0 0 1 ${x + w} ${y + r}V${y + h - r}A${r} ${r} 0 0 1 ${x + w - r} ${y + h}H${x + r}A${r} ${r} 0 0 1 ${x} ${y + h - r}V${y + r}A${r} ${r} 0 0 1 ${x + r} ${y}Z`;
 }
 
+/** How much of a box the window shows: 2 for all of it, 1 for a part, 0 for nothing. */
+export function inView(box, viewport) {
+  const right = box.x + box.width;
+  const bottom = box.y + box.height;
+  if (box.x >= 0 && box.y >= 0 && right <= viewport.width && bottom <= viewport.height) return 2;
+  return right > 0 && bottom > 0 && box.x < viewport.width && box.y < viewport.height ? 1 : 0;
+}
+
 /** The area of a target, a little larger than the element. */
 function holeOf(element) {
   const box = element.getBoundingClientRect();
@@ -82,11 +90,12 @@ export function show(root, dotnet, step) {
   if (!root?.isConnected) return;
   if (current) stop();
   else returnTo = document.activeElement === document.body ? null : document.activeElement;
-  const state = { root, dotnet, step, target: null, seen: false, waited: 0, last: 0, drawn: '', frame: 0, abort: new AbortController() };
+  const state = { root, dotnet, step, target: null, seen: false, touched: false, waited: 0, last: 0, layout: '', view: 0, drawn: '', frame: 0, abort: new AbortController() };
   current = state;
   const { signal } = state.abort;
   document.addEventListener('keydown', (event) => onKeyDown(state, event), { signal });
   document.addEventListener('focusin', (event) => onFocusIn(state, event), { signal });
+  for (const type of ['keydown', 'pointerdown', 'click']) document.addEventListener(type, () => (state.touched ||= state.seen), { signal, capture: true });
   // Captured, so that a handler of the app that stops the event does not stop the guide.
   document.addEventListener('click', (event) => onClick(state, event), { signal, capture: true });
   tick(state, performance.now());
@@ -148,9 +157,9 @@ function draw(state) {
   if (!card) return;
   const opening = !root.matches(':popover-open');
   if (opening) root.showPopover();
-  if (!state.seen && target) reveal(target);
+  if (target) follow(state);
 
-  const viewport = { width: document.documentElement.clientWidth, height: window.innerHeight };
+  const viewport = windowSize();
   const size = { width: card.offsetWidth, height: card.offsetHeight };
   const hole = target ? holeOf(target) : null;
   // Runs on each frame, for a target that moves with an animation, a scroll or new content: write only what changed.
@@ -177,11 +186,29 @@ function draw(state) {
   }
 }
 
-function reveal(target) {
-  const box = target.getBoundingClientRect();
-  if (box.top >= 0 && box.left >= 0 && box.bottom <= window.innerHeight && box.right <= document.documentElement.clientWidth) return;
-  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  target.scrollIntoView({ block: 'center', inline: 'nearest', behavior: calm ? 'auto' : 'smooth' });
+const windowSize = () => ({ width: document.documentElement.clientWidth, height: window.innerHeight });
+
+/**
+ * Scrolls to the target when the step opens, and again when a new size of the window (a rotated phone, a keyboard) pushes it out of view. A target the
+ * user scrolled away from stays there. The size is the one of the root element, which the address bar of a phone does not change while the user scrolls.
+ */
+function follow(state) {
+  const { target } = state;
+  const { clientWidth, clientHeight } = document.documentElement;
+  const layout = `${clientWidth}x${clientHeight}`;
+  const resized = state.seen && layout !== state.layout;
+  state.layout = layout;
+  if (!state.seen) reveal(target, matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth');
+  else if (resized && inView(target.getBoundingClientRect(), windowSize()) < state.view) {
+    // At once: the page has just jumped anyway, and a second change of size would leave a smooth scroll at the wrong place.
+    // In a form, the field the user types in matters more than the middle of the form.
+    reveal(target.contains(document.activeElement) ? document.activeElement : target, 'instant');
+  }
+  state.view = inView(target.getBoundingClientRect(), windowSize());
+}
+
+function reveal(element, behavior) {
+  if (inView(element.getBoundingClientRect(), windowSize()) < 2) element.scrollIntoView({ block: 'center', inline: 'nearest', behavior });
 }
 
 function onKeyDown(state, event) {
@@ -207,8 +234,14 @@ function onKeyDown(state, event) {
 
 // The page behind the mask is not available: focus that lands in it by other means (a script, the address bar) comes back.
 function onFocusIn(state, event) {
-  const { root, step } = state;
-  if (step.usable || root.contains(event.target) || !root.matches(':popover-open')) return;
+  const { root, step, target } = state;
+  if (root.contains(event.target) || !root.matches(':popover-open')) return;
+  if (step.usable) {
+    // What the user opens from the target (a list, a menu) can take the focus. Before the user did anything, it is the page that takes it, such as
+    // FocusOnNavigate after the guide led to another page: a screen reader would read the title of the page in place of the step.
+    if (target?.contains(event.target)) state.touched = true;
+    if (state.touched) return;
+  }
   part(root, 'card')?.focus({ preventScroll: true });
 }
 
