@@ -1,0 +1,59 @@
+# Settings of the documentation site of Klyroo.Guides, published at https://guides.klyroo.xyz/ by .github/workflows/docs.yml.
+# Every setting is optional. The site reads README.md (home page) and docs/*.md (pages) as they are, with no front matter: a page title is its first # heading,
+# a description its first paragraph. This file only adds what the Markdown cannot say. Preview it with the command in the CONTRIBUTING.md of klyroo-stack.
+
+# The name in the header and on the home page. Without it: the first heading of README.md.
+title: Klyroo.Guides
+
+# The line under the title on the home page. Without it: the first paragraph of README.md.
+tagline: Product tours and getting started checklists for Blazor
+
+# The command next to the title on the home page.
+install: dotnet add package Klyroo.Guides --prerelease
+
+# The NuGet packages linked from the header.
+packages:
+  - Klyroo.Guides.Core
+  - Klyroo.Guides
+
+# The home page. headline is two lines, the second in the accent color; lead is the paragraph under it. Without them: the title and the tagline.
+headline: |
+  Show them how,
+  right in the app.
+lead: >-
+  Write a guide in C#, name an element of the page, and Klyroo.Guides takes the user there: it lights the element, waits for the click or the saved record, crosses pages and remembers where each user stopped.
+
+# The accent of the site (#rrggbb): buttons, links, marks and the second line of the headline. The text variants that pass the contrast rules in light and
+# dark mode are computed from it. Without it: the color of the library in klyroo-stack/docs-site/Klyroo.Docs.Site/libraries.yml.
+accent: "#84cc16"
+
+
+# What the hero demonstrates: the board of the library, with feature chips and several results (authored in klyroo-stack/docs-site).
+demo:
+  board: guides
+
+nav:
+  - group: Tutorial
+    pages:
+      - getting-started
+  - group: How-to guides
+    pages:
+      - guides
+  - components
+# BEGIN generated components navigation
+  - group: All components
+    pages:
+      - components/guide-provider
+      - components/guide-checklist
+# END generated components navigation
+  - group: Reference
+    pages:
+      - page: api-reference
+        description: Every public type and member, generated from the compiled assemblies and their XML documentation.
+        tocDepth: 4        # the table of contents lists the types, not only the packages and kinds
+        indexText: false   # the search finds the types by their headings, without the text of the page
+      - platforms
+      - faq
+  - group: Explanation
+    pages:
+      - concepts

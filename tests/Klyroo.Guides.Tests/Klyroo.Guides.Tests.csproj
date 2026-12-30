@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk.Razor">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="bunit" />
+    <ProjectReference Include="..\..\src\Klyroo.Guides.Core\Klyroo.Guides.Core.csproj" />
+    <ProjectReference Include="..\..\src\Klyroo.Guides\Klyroo.Guides.csproj" />
+  </ItemGroup>
+</Project>

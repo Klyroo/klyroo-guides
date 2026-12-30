@@ -1,0 +1,73 @@
+# Concepts
+
+This page explains how the pieces of Klyroo.Guides fit together and why they are shaped the way they are. For task recipes see [Guides](guides.md), and for every member see the [API reference](api-reference.md).
+
+## Two packages
+
+```text
+Klyroo.Guides.Core                             Klyroo.Guides
+(no UI dependency, NativeAOT compatible)       (Blazor, builds on Klyroo.UI)
+
+GuideCatalog   the guides of the app  ◄─────── AddKlyrooGuides(g => g.Add(...))
+     │
+GuideService   the guide that runs    ─Changed─► KlyGuideProvider    mask, highlight, card, focus, pages
+     │         and the progress       ─Changed─► KlyGuideChecklist   status and buttons
+     │
+IGuideProgressStore                   ◄─────── BrowserGuideProgressStore   local storage
+```
+
+The core decides which step is current and what the user has seen. It knows nothing of elements, pages or Blazor: a route is a string to compare, and a target is a name. The Blazor package draws the current step, goes to its page and tells the service what happened there. This is why a guide can be tested without a browser, and why another UI could draw it.
+
+The guides are in a singleton, because they are the same for everyone. `GuideService` is scoped: one per circuit in Interactive Server, one per app in WebAssembly.
+
+## The life of a guide
+
+A guide is in one of four states for a user:
+
+| State | How a user gets there | Opens by itself |
+| :--- | :--- | :--- |
+| `NotStarted` | Never saw the guide, or only an older `Version` | With `AutoStart`, on the page of its first step |
+| `InProgress` | Started it, and neither finished nor closed it | On the page of the step it stopped at |
+| `Completed` | Reached the end | No |
+| `Dismissed` | Closed it, with the button or Escape | No |
+
+A guide **pauses** when the user goes to another page than the one of the step, or when the target leaves the page. It stays in progress, and comes back with its page. This is different from closing: someone who goes to look at something else has not refused the guide.
+
+`StartAsync` shows a guide in any state. Only one runs at a time, and starting another pauses the first.
+
+## How a step finds its target
+
+A step names its target, and the element carries the name in `data-guide`. The name is a contract between the guide and the page: a CSS selector would break with a change of markup, and an `ElementReference` would not work for an element of another page or component.
+
+The browser module then does the rest, on each frame while a step is shown:
+
+1. It waits for a visible element with that name, for `TargetTimeout`. The first visible one counts, so a menu written once for the desktop and once for the phone can use the name twice.
+2. It scrolls to it, darkens the page except for a hole around it, and places the card on the preferred side, or on another one that has room.
+3. It follows the element when it moves, and looks for it again when Blazor replaces it.
+
+When the element never comes, the guide leaves the step out, in the direction the user was going. A guide that found nothing to show at all leaves no trace: it counts as not started, and gets another chance on the next visit. When the element was there and leaves, the guide pauses.
+
+## Going to another page
+
+The step is stored before the guide navigates. If the page loads entirely, the provider that starts there reads the progress and continues at that step.
+
+A step that waits for a click or an action often leads to another page by itself: the user clicks "New invoice" and arrives on the form. The guide does not pause then. The next step takes the page the user arrived on.
+
+## The page behind the guide
+
+The mask, the highlight and the card are a native popover in the top layer, so no `z-index` or `overflow` of the page cuts them. The hole of the mask is a clip path, which lets the pointer through: when the step lets the user use the target, it is really the element that is clicked, not a copy. When it does not, a transparent layer closes the hole.
+
+Each step is a `dialog` for assistive technology, named by its title and described by its text. It takes the focus when it comes, so a screen reader reads it. It is modal only when the target cannot be used. The focus goes back at the end to the element that had it before the first step.
+
+## Progress and errors
+
+`GuideService` changes its state first and stores it after: a slow store does not slow the guide. The writes go one at a time, in order. A store that fails is reported by the task of the call (`await Guides.NextAsync()`), and by the log when the call comes from the buttons of the card. The guide goes on.
+
+The local storage belongs to the user, who can edit or clear it. What cannot be read counts as no progress.
+
+## Design decisions and trade-offs
+
+- **Guides are code, not data.** The compiler and the tests see them, and a renamed feature is found with a search. The price is a release to change a text. Since a `Guide` is a record and `StartAsync` accepts one that is not in the catalog, an app can build guides from its own database.
+- **A missing target is not an error for the user.** It is one for you, so it is in the log in Development and in `GuideEventKind.TargetMissing` in production.
+- **One provider, one guide at a time.** Two guides at once would fight for the attention they are meant to direct.
+- **No tooltips or announcements.** A hint on one element is `KlyTooltip` or `KlyPopover` of Klyroo.UI. This library is for a sequence.

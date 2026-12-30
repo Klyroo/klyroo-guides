@@ -1,0 +1,64 @@
+# Platforms
+
+What runs where, what each environment needs, and the limitations of this version.
+
+## Packages at a glance
+
+| | `Klyroo.Guides.Core` | `Klyroo.Guides` |
+| :--- | :--- | :--- |
+| Target frameworks | `net10.0`, `net11.0` | `net10.0`, `net11.0` |
+| Depends on | nothing | `Klyroo.Guides.Core`, `Klyroo.UI` |
+| `IsTrimmable` | yes | yes |
+| `IsAotCompatible` | yes | not declared |
+| Declared platforms | any | `browser`, `ios`, `android`, `maccatalyst`, `windows` |
+| Static web assets | none | `klyroo-guides.css`, `klyroo-guides.js` |
+
+## Render modes
+
+| Render mode | What works |
+| :--- | :--- |
+| Static server rendering | No guide is shown. A checklist renders, with every guide as not started and buttons that do nothing; with `HideWhenCompleted` it renders nothing. |
+| Interactive Server | Everything. `GuideService` is one instance per circuit. |
+| Interactive WebAssembly | Everything. Call `AddKlyrooGuides` in the client project. |
+| Interactive Auto | Everything. Call `AddKlyrooGuides` in both projects, with the same guides. The two sides have their own `GuideService` and share the progress through the store. |
+
+- **The provider and the code that starts a guide must share a scope.** Put `<KlyGuideProvider @rendermode="InteractiveServer" />` in the layout, with the render mode of your pages, or `<KlyGuideProvider />` in the layout of an app with global interactivity.
+- **Content security policy.** The scripts come from your own origin (`script-src 'self'`). The module sets positions through the style properties of the elements, which a policy without `unsafe-inline` allows.
+- **Prerendering** shows no guide. The progress is read once the page is interactive.
+
+## .NET MAUI Blazor Hybrid
+
+`Klyroo.Guides` declares `browser`, `ios`, `android`, `maccatalyst` and `windows` with `SupportedPlatform`. In a Blazor Hybrid app:
+
+1. Call `builder.Services.AddKlyrooGuides(...)` in `MauiProgram.cs`, after `AddMauiBlazorWebView()`.
+2. Add the stylesheets to the `<head>` of `wwwroot/index.html`:
+
+```html
+<link rel="stylesheet" href="_content/Klyroo.UI/klyroo.preflight.css" />
+<link rel="stylesheet" href="_content/Klyroo.UI/klyroo.css" />
+<link rel="stylesheet" href="_content/Klyroo.Guides/klyroo-guides.css" />
+```
+
+A `BlazorWebView` renders interactively, so no render mode is needed. The test suite does not run on a device or an emulator: test your guides on your target platforms.
+
+There are no native MAUI controls. A native app can use `Klyroo.Guides.Core` and draw the steps itself.
+
+## NativeAOT and trimming
+
+`Klyroo.Guides.Core` sets `IsAotCompatible` and `IsTrimmable`, and its JSON is source-generated. CI publishes `examples/GuidesCoreExample` with NativeAOT, with the whole library, and runs it:
+
+```bash
+dotnet publish examples/GuidesCoreExample -c Release -r linux-x64 -p:PublishAot=true
+```
+
+`Klyroo.Guides` sets `IsTrimmable`, but does not declare `IsAotCompatible`.
+
+## Known limitations
+
+- **A step cannot point into a modal dialog.** The browser makes everything outside an open modal unavailable, the card of the guide included. The guide hides while a modal is open and comes back after. Put the step on the button that opens the dialog, and the next one after it closes.
+- **A step points at one element.** To light a group, put `data-guide` on the element around it.
+- **A target inside an `iframe` is not found.** Put the attribute on the `iframe`.
+- **Automatic starts need the catalog.** A guide built in a component is started by that component.
+- **The guides of the catalog are shared by all users**, so their conditions cannot read a scoped service, see [Leave out a step or a guide](guides.md#leave-out-a-step-or-a-guide).
+- **Two tabs have two guides.** They share the stored progress, but a step passed in one does not move the other.
+- **Only the English texts are reviewed.** The other eleven sets are drafts you can correct with `KlyrooGuidesOptions.Texts`.

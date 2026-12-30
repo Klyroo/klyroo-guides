@@ -1,0 +1,44 @@
+@namespace Klyroo.Guides
+@using Klyroo.Guides.Internal
+@inherits KlyComponentBase
+@implements IDisposable
+@inject IServiceProvider Services
+
+@{
+    var guides = Shown;
+    var completed = guides.Count(g => Service.StatusOf(g) == GuideStatus.Completed);
+}
+@if (guides.Count > 0)
+{
+    <section class="@_slots["root"]" data-slot="guide-checklist" aria-labelledby="@_titleId" @attributes="AdditionalAttributes">
+        <div class="@_slots["header"]">
+            <h2 id="@_titleId" class="@_slots["title"]" data-slot="guide-checklist-title">@(Title ?? Texts.Checklist)</h2>
+            <span class="@_slots["progress"]" data-slot="guide-checklist-progress">@Texts.CompletedOf(completed, guides.Count)</span>
+        </div>
+        <KlyProgress Value="completed" Max="guides.Count" Size="KlySize.Sm" Class="@_slots["meter"]" AriaLabel="@(Title ?? Texts.Checklist)" />
+        <ul class="@_slots["list"]">
+            @foreach (var guide in guides)
+            {
+                var status = Service.StatusOf(guide);
+                <li @key="guide.Id" class="@_slots["item"]" data-slot="guide-checklist-item" data-status="@StatusName(status)">
+                    <span class="@_slots["status"]" data-status="@StatusName(status)">
+                        @if (status == GuideStatus.Completed)
+                        {
+                            @RenderIcon(Options.Icons.Check, _slots["statusIcon"])
+                            <span class="sr-only">@Texts.Completed</span>
+                        }
+                    </span>
+                    <div class="@_slots["body"]">
+                        <span class="@_slots["name"]">@guide.Title.Value</span>
+                        @if (!guide.Description.IsEmpty)
+                        {
+                            <span class="@_slots["description"]">@guide.Description.Value</span>
+                        }
+                    </div>
+                    <KlyButton Size="KlySize.Sm" Color="KlyColor.Neutral" Variant="@(status == GuideStatus.Completed ? ButtonVariant.Ghost : ButtonVariant.Outline)"
+                               Label="@ActionOf(status)" aria-label="@($"{ActionOf(status)}: {guide.Title.Value}")" data-slot="guide-checklist-start" OnClick="@(() => Service.StartAsync(guide, resume: true))" />
+                </li>
+            }
+        </ul>
+    </section>
+}

@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk.Razor">
+  <PropertyGroup>
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+    <RootNamespace>Klyroo.Guides</RootNamespace>
+    <PackageId>Klyroo.Guides</PackageId>
+    <PackageTags>klyroo;blazor;product-tour;guided-tour;onboarding;walkthrough;checklist;maui</PackageTags>
+    <Description>Klyroo Guides: in-app guides for Blazor Web and .NET MAUI Hybrid. Step-by-step tours that point at any element of the page, across pages, with a getting started checklist and progress kept per user.</Description>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <IsTrimmable>true</IsTrimmable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Klyroo.Guides.Core\Klyroo.Guides.Core.csproj" />
+    <ProjectReference Include="..\..\..\klyroo-ui\src\Klyroo.UI\Klyroo.UI.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <SupportedPlatform Include="browser" />
+    <SupportedPlatform Include="ios" />
+    <SupportedPlatform Include="android" />
+    <SupportedPlatform Include="maccatalyst" />
+    <SupportedPlatform Include="windows" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="Klyroo.UI" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Klyroo.Guides.Tests" />
+  </ItemGroup>
+</Project>
