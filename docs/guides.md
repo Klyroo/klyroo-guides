@@ -8,6 +8,7 @@ Recipes for the tasks that come after [Getting started](getting-started.md). Eac
 - [Wait for the user to do something](#wait-for-the-user-to-do-something)
 - [Ask the user where to go](#ask-the-user-where-to-go)
 - [Show a getting started checklist](#show-a-getting-started-checklist)
+- [Point out something new with a beacon](#point-out-something-new-with-a-beacon)
 - [Leave out a step or a guide](#leave-out-a-step-or-a-guide)
 - [Show a guide again after a change](#show-a-guide-again-after-a-change)
 - [Prepare the page for a step](#prepare-the-page-for-a-step)
@@ -137,6 +138,40 @@ A guide that could turn forever, or that names a step it does not have, is refus
 ```
 
 Without `GuideIds` it lists every guide of the app. Each line has the `Title` and `Description` of the guide and a button: Start, Continue or Show again. `HideWhenCompleted` takes the whole card away once everything is done.
+
+## Point out something new with a beacon
+
+A guide takes the screen. A beacon is a dot on one element, and the user opens it or not. Add the beacons next to the guides:
+
+```csharp
+builder.Services.AddKlyrooGuides(g => g
+    .Add(new Guide("reports-tour") { Title = "Read a report", Steps = [new("filters") { Title = "Start with the period", Target = "report-filters", Route = "reports" }] })
+    .AddBeacon(new("export")
+    {
+        Target = "export-button",
+        Title = "New: export to Excel",
+        Text = "The file keeps your filters and the order of the columns.",
+        Route = "invoices",
+    })
+    .AddBeacon(new("reports") { Target = "reports-link", Title = "Learn to read a report", GuideId = "reports-tour" }));
+```
+
+And the component once, next to the provider, with the same render mode:
+
+```razor
+<KlyGuideProvider @rendermode="InteractiveServer" />
+<KlyGuideBeacons @rendermode="InteractiveServer" />
+```
+
+- `Target` is a `data-guide` name, as for a step. A dot whose target is not on the page, or that the user cannot see, does not show.
+- With a `Text`, the dot opens a small card. "Got it" dismisses the beacon for good. Escape or a click elsewhere only closes the card.
+- With a `GuideId` and no `Text`, the dot starts the guide. With both, the card has a "Show me how" button. The beacon goes away once the guide is completed or closed.
+- Without a `Route`, the beacon shows on every page that has its target.
+- `Version` and `AvailableWhen` work as they do for a guide.
+
+The dismissal goes to the same `IGuideProgressStore` as the progress of the guides, under `beacon:export`. `await Guides.ResetBeaconAsync("export")` shows the beacon again.
+
+One or two beacons on a page are discovered. Ten are ignored: remove the ones of the last release when you add new ones.
 
 ## Leave out a step or a guide
 
@@ -347,17 +382,18 @@ new("export") { Title = "Take it with you", Target = "export-button", Placement 
 
 ## Restyle a guide
 
-Both components follow the [slots of Klyroo.UI](https://ui.klyroo.xyz/). For the whole app:
+The components follow the [slots of Klyroo.UI](https://ui.klyroo.xyz/). For the whole app:
 
 ```csharp
 builder.Services.AddKlyrooGuides(g =>
 {
     g.Guide.Slot("mask", "bg-black/70").Slot("card", "w-96");
     g.Checklist.Slot("root", "shadow-lg");
+    g.Beacon.Slot("dot", "bg-(--klyroo-info)").Slot("pulse", "hidden");
 });
 ```
 
-For one instance, `Ui="@(new GuideUi { Card = "w-96" })"` or `GuideChecklistUi`. The slots of a guide are `root`, `mask`, `highlight`, `card`, `header`, `progress`, `close`, `title`, `text`, `body`, `choices` and `footer`. Your app has to compile the classes you add: `klyroo-guides.css` only has the ones the library uses.
+For one instance, `Ui="@(new GuideUi { Card = "w-96" })"` or `GuideChecklistUi` and `GuideBeaconUi`. The slots of a guide are `root`, `mask`, `highlight`, `card`, `header`, `progress`, `close`, `title`, `text`, `body`, `choices` and `footer`. Those of the beacons are `root`, `beacon` (the button), `pulse`, `dot`, `card`, `title`, `text` and `footer`. Your app has to compile the classes you add: `klyroo-guides.css` only has the ones the library uses.
 
 `Dismissible="false"` on the provider removes the close button and Escape. Keep it for a guide the user has to finish, such as a safety instruction.
 

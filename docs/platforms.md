@@ -17,7 +17,7 @@ What runs where, what each environment needs, and the limitations of this versio
 
 | Render mode | What works |
 | :--- | :--- |
-| Static server rendering | No guide is shown. A checklist renders, with every guide as not started and buttons that do nothing; with `HideWhenCompleted` it renders nothing. |
+| Static server rendering | No guide is shown. A checklist renders, with every guide as not started and buttons that do nothing; with `HideWhenCompleted` it renders nothing. No beacon is shown. |
 | Interactive Server | Everything. `GuideService` is one instance per circuit. |
 | Interactive WebAssembly | Everything. Call `AddKlyrooGuides` in the client project. |
 | Interactive Auto | Everything. Call `AddKlyrooGuides` in both projects, with the same guides. The two sides have their own `GuideService` and share the progress through the store. |
@@ -84,5 +84,6 @@ dotnet publish examples/GuidesCoreExample -c Release -r linux-x64 -p:PublishAot=
 - **A target inside an `iframe` is not found.** Put the attribute on the `iframe`.
 - **Automatic starts need the catalog.** A guide built in a component is started by that component.
 - **The guides of the catalog are shared by all users**, so their conditions cannot read a scoped service, see [Leave out a step or a guide](guides.md#leave-out-a-step-or-a-guide).
+- **A beacon points at one element too**, the first visible one with the name of its target.
 - **Two tabs have two guides.** They share the stored progress, but a step passed in one does not move the other.
 - **Only the English texts are reviewed.** The other eleven sets are drafts you can correct with `KlyrooGuidesOptions.Texts`.

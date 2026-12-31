@@ -1,0 +1,40 @@
+@namespace Klyroo.Guides
+@using Klyroo.Guides.Internal
+@inherits KlyComponentBase
+@implements IGuideBeaconHost
+@implements IAsyncDisposable
+@inject IServiceProvider Services
+@inject IJSRuntime JS
+@inject NavigationManager Navigation
+
+@if (_shown.Count > 0)
+{
+    @* Alone in this element, like the guide of KlyGuideProvider: the script moves it into the modal dialog that holds the targets, and back. *@
+    <div class="contents" data-slot="guide-beacons-home">
+        <div @ref="_root" popover="manual" class="@_slots["root"]" data-slot="guide-beacons" @attributes="AdditionalAttributes">
+            @foreach (var beacon in _shown)
+            {
+                <button @key="beacon.Id" type="button" class="@_slots["beacon"]" data-slot="guide-beacon" data-beacon="@beacon.Id" aria-label="@Texts.Tip(beacon.Title.Value)"
+                        aria-haspopup="dialog" aria-expanded="@(beacon == _open ? "true" : "false")" @onclick="@(() => ToggleAsync(beacon))">
+                    <span class="@_slots["pulse"]" aria-hidden="true"></span>
+                    <span class="@_slots["dot"]" aria-hidden="true"></span>
+                </button>
+            }
+            @if (_open is { } open)
+            {
+                <div @key="@($"card-{open.Id}")" class="@_slots["card"]" data-slot="guide-beacon-card" role="dialog" tabindex="-1" aria-labelledby="@TitleId" aria-describedby="@TextId">
+                    <h2 id="@TitleId" class="@_slots["title"]" data-slot="guide-beacon-title">@open.Title.Value</h2>
+                    <p id="@TextId" class="@_slots["text"]" data-slot="guide-beacon-text">@open.Text.Value</p>
+                    <div class="@_slots["footer"]" data-slot="guide-beacon-footer">
+                        <KlyButton Variant="@(Guides.GuideOf(open) is null ? KlyButtonVariant.Solid : KlyButtonVariant.Ghost)" Color="@(Guides.GuideOf(open) is null ? KlyColor.Primary : KlyColor.Neutral)"
+                                   Size="KlySize.Sm" Label="@Texts.GotIt" data-slot="guide-beacon-dismiss" OnClick="@(() => DismissAsync(open))" />
+                        @if (Guides.GuideOf(open) is { } guide)
+                        {
+                            <KlyButton Size="KlySize.Sm" Label="@Texts.ShowMe" data-slot="guide-beacon-start" OnClick="@(() => StartAsync(open, guide))" />
+                        }
+                    </div>
+                </div>
+            }
+        </div>
+    </div>
+}

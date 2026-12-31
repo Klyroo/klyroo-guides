@@ -46,6 +46,11 @@ In Development, the log of the app names the two most common mistakes: a guide t
 **Cause:** the `OnBeforeShowAsync` of the step has not ended.
 **Fix:** pass the cancellation token on to what the hook waits for, and give it a limit of its own when it depends on a server.
 
+### A beacon does not show
+
+**Cause:** `KlyGuideBeacons` is not in the layout or has no render mode, the beacon was dismissed, its guide was completed or closed, a guide runs, or its target is hidden, scrolled away or covered.
+**Fix:** check `data-guide` and the `Route` of the beacon, and call `await Guides.ResetBeaconAsync("my-beacon")` while you write it.
+
 ### The user cannot click the lit element
 
 **Cause:** a step with a Next button shows its target without letting the user use it.
@@ -59,7 +64,7 @@ Not the Blazor package: it depends on Klyroo.UI for its tokens, slots, buttons a
 
 ### Where is the progress stored?
 
-In the local storage of the browser, under `klyroo-guides`: the names of the guides and steps, a status and a date. It holds nothing about the user. To keep it with the account, see [Keep the progress with the account](guides.md#keep-the-progress-with-the-account).
+In the local storage of the browser, under `klyroo-guides`: the names of the guides, steps and dismissed beacons, a status and a date. It holds nothing about the user. To keep it with the account, see [Keep the progress with the account](guides.md#keep-the-progress-with-the-account).
 
 ### Can I write the guides in a database?
 

@@ -34,19 +34,21 @@ internal sealed class GuideScript(IJSRuntime js, IGuideScriptHost host) : IAsync
         {
             ["id"] = step.Id,
             ["target"] = step.Target,
-            ["placement"] = step.Placement switch
-            {
-                GuidePlacement.Top => "top",
-                GuidePlacement.Start => "start",
-                GuidePlacement.End => "end",
-                _ => "bottom",
-            },
+            ["placement"] = NameOf(step.Placement),
             ["usable"] = step.IsTargetUsable,
             ["advanceOnClick"] = step.Advance == GuideAdvance.TargetClick,
             ["dismissible"] = dismissible,
             ["timeout"] = timeout.TotalMilliseconds,
         });
     }
+
+    internal static string NameOf(GuidePlacement placement) => placement switch
+    {
+        GuidePlacement.Top => "top",
+        GuidePlacement.Start => "start",
+        GuidePlacement.End => "end",
+        _ => "bottom",
+    };
 
     /// <summary>Hides the step that was left while the next one is prepared. <see cref="ShowAsync"/> follows.</summary>
     public async Task WaitAsync(ElementReference root)

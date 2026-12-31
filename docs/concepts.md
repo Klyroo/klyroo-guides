@@ -12,6 +12,7 @@ GuideCatalog   the guides of the app  ◄─────── AddKlyrooGuides(g
      │
 GuideService   the guide that runs    ─Changed─► KlyGuideProvider    mask, highlight, card, focus, pages
      │         and the progress       ─Changed─► KlyGuideChecklist   status and buttons
+     │                                ─Changed─► KlyGuideBeacons     dots on the page
      │
 IGuideProgressStore                   ◄─────── BrowserGuideProgressStore   local storage
 ```
@@ -82,6 +83,14 @@ The page scrolls to the target when the step opens, and again when a new size of
 
 Each step is a `dialog` for assistive technology, named by its title and described by its text. It takes the focus when it comes, so a screen reader reads it, and takes it back from a page that moves it by itself, such as `FocusOnNavigate` after a change of page. It is modal only when the target cannot be used. The focus goes back at the end to the element that had it before the first step.
 
+## Beacons
+
+A beacon is not a small guide. It never opens by itself, it leaves the page as it is, and several can show at once. This is why it has its own type, and its own component to place in the layout.
+
+The dots are in one layer in the top layer of the page, like the guide, so a dot could end up over a header or a menu that covers its target. The module therefore asks the browser what is really at the corner of the target, and hides the dot when it is something else. The dots come last in the order of the Tab key, after the page.
+
+There is no dot while a guide runs: it would compete with the step.
+
 ## Progress and errors
 
 `GuideService` changes its state first and stores it after: a slow store does not slow the guide. The writes go one at a time, in order. A store that fails is reported by the task of the call (`await Guides.NextAsync()`), and by the log when the call comes from the buttons of the card. The guide goes on.
@@ -93,4 +102,4 @@ The local storage belongs to the user, who can edit or clear it. What cannot be 
 - **Guides are code, not data.** The compiler and the tests see them, and a renamed feature is found with a search. The price is a release to change a text. Since a `Guide` is a record and `StartAsync` accepts one that is not in the catalog, an app can build guides from its own database.
 - **A missing target is not an error for the user.** It is one for you, so it is in the log in Development and in `GuideEventKind.TargetMissing` in production.
 - **One provider, one guide at a time.** Two guides at once would fight for the attention they are meant to direct.
-- **No tooltips or announcements.** A hint on one element is `KlyTooltip` or `KlyPopover` of Klyroo.UI. This library is for a sequence.
+- **No tooltips or announcements.** This library remembers what each user has seen. Help that stays there for good is `KlyTooltip` or `KlyPopover` of Klyroo.UI.

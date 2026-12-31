@@ -36,4 +36,17 @@ internal static class GuidesThemes
             .Slot("body", "flex min-w-0 flex-1 flex-col")
             .Slot("name", "font-medium [overflow-wrap:anywhere] text-(--klyroo-text-highlighted)")
             .Slot("description", "text-xs [overflow-wrap:anywhere] text-(--klyroo-text-muted)");
+
+    public static ComponentTheme Beacon() =>
+        new ComponentTheme("guideBeacon", "root", "beacon", "pulse", "dot", "card", "title", "text", "footer")
+            // Like the guide, a manual popover that lets the pointer through. The script gives each part its place, then data-shown.
+            .Slot("root", "pointer-events-none fixed inset-0 m-0 h-full max-h-none w-full max-w-none overflow-hidden border-0 bg-transparent p-0")
+            // 24 px for a finger, around a smaller dot.
+            .Slot("beacon", "pointer-events-auto invisible absolute flex size-6 -translate-1/2 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent p-0 outline-none focus-visible:ring-2 focus-visible:ring-(--klyroo-primary) data-shown:visible")
+            .Slot("pulse", "absolute size-3 animate-ping rounded-full bg-(--klyroo-primary) opacity-75 motion-reduce:hidden")
+            .Slot("dot", "relative size-3 rounded-full bg-(--klyroo-primary) ring-2 ring-(--klyroo-bg)")
+            .Slot("card", "pointer-events-auto invisible absolute flex max-h-[calc(100dvh-1rem)] w-72 max-w-[calc(100vw-1rem)] flex-col gap-2 overflow-y-auto rounded-(--klyroo-radius) border border-(--klyroo-border) bg-(--klyroo-bg-overlay) p-4 text-sm text-(--klyroo-text) shadow-lg outline-none data-shown:visible")
+            .Slot("title", "m-0 text-sm font-semibold [overflow-wrap:anywhere] text-(--klyroo-text-highlighted)")
+            .Slot("text", "m-0 whitespace-pre-line [overflow-wrap:anywhere]")
+            .Slot("footer", "mt-1 flex flex-wrap items-center justify-end gap-2");
 }

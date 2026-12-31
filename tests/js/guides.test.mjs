@@ -1,7 +1,7 @@
 // The geometry, the focus, the scroll and the storage of the browser module: node --test tests/js/*.test.mjs
 import { test, beforeEach, afterEach, mock } from 'node:test';
 import assert from 'node:assert/strict';
-import { place, maskPath, inView, show, wait, hide, load, save, remove } from '../../src/Klyroo.Guides/wwwroot/klyroo-guides.js';
+import { place, maskPath, inView, show, wait, hide, showBeacons, hideBeacons, focusTarget, load, save, remove } from '../../src/Klyroo.Guides/wwwroot/klyroo-guides.js';
 
 const viewport = { width: 1000, height: 800 };
 const card = { width: 300, height: 200 };
@@ -401,6 +401,139 @@ test('the focus goes back to where it was before the first step, whatever came b
   assert.equal(page.focused, page.card);
   hide();
   assert.equal(page.focused, button);
+});
+
+/** The page of `openStep` with beacons in place of the step: one per target that `build` returns, by name. */
+function openBeacons(build) {
+  const page = openStep();
+  hide();
+  page.scroll = 0;
+  const targets = build(page.element);
+  const names = Object.keys(targets);
+  const parts = Object.fromEntries(names.map((name) => [name, page.element(0, 24)]));
+  let up = false;
+  const card = page.element(0, 100);
+  const layer = page.element(0, 0, parts);
+  Object.assign(layer, {
+    matches: () => up,
+    showPopover: () => (up = true),
+    hidePopover: () => (up = false),
+    querySelector: (selector) => parts[/data-beacon="(\w+)"/.exec(selector)?.[1]] ?? (/guide-beacon-card/.test(selector) && page.open !== null ? card : undefined),
+  });
+  layer.kids.push(card);
+  page.home.append(layer);
+  for (const target of Object.values(targets)) if (target) target.parentElement = document.body;
+  document.querySelectorAll = (selector) => (selector === 'dialog:modal' ? page.modals : [targets[/data-guide="(\w+)"/.exec(selector)[1]]].filter(Boolean));
+  // The page is a white sheet with the targets on it, and what the test puts over them.
+  page.over = [];
+  document.elementsFromPoint = (x, y) => [layer, ...page.over, ...Object.values(targets)].filter((e) => {
+    if (!e) return false;
+    const box = e === layer ? { x: 0, y: 0, width: 1000, height: 800 } : e.getBoundingClientRect();
+    return x >= box.x && x <= box.x + box.width && y >= box.y && y <= box.y + box.height;
+  });
+  globalThis.getComputedStyle = (element) => ({ direction: page.rtl ? 'rtl' : 'ltr', overflow: element.overflow ?? 'visible' });
+  Object.assign(page, { layer, dots: parts, beaconCard: card, isUp: () => up });
+  page.said.length = 0;
+  page.render = (openNow, items = names) => {
+    page.open = openNow;
+    showBeacons(layer, page.dotnet, items.map((name) => ({ id: name, target: name, placement: 'bottom' })), openNow);
+  };
+  page.shown = () => names.filter((name) => 'shown' in parts[name].dataset);
+  page.render(null);
+  return page;
+}
+
+afterEach(hideBeacons);
+
+test('a dot goes on the corner of its target, follows it, and asks for no frame at rest', () => {
+  const beacons = openBeacons((element) => ({ a: element(300, 40), missing: null }));
+  assert.deepEqual(beacons.shown(), ['a']);
+  assert.deepEqual([beacons.dots.a.style.left, beacons.dots.a.style.top], ['220px', '300px']);
+  const drawn = beacons.frames;
+  assert.equal(beacons.next, null);
+  beacons.scrollTo(100);
+  assert.equal(beacons.dots.a.style.top, '200px');
+  beacons.rtl = true;
+  beacons.change();
+  assert.equal(beacons.dots.a.style.left, '20px');
+  assert.equal(beacons.frames, drawn + 2);
+  assert.equal(beacons.next, null);
+});
+
+test('a dot hides with its target: out of the window, covered, cut by a container or not displayed', () => {
+  let target;
+  const beacons = openBeacons((element) => ({ a: (target = element(300, 40)) }));
+  const hidden = () => {
+    beacons.change();
+    const none = beacons.shown().length === 0;
+    assert.equal(beacons.isUp(), !none);
+    return none;
+  };
+  assert.equal(hidden(), false);
+  beacons.scrollTo(320);
+  assert.ok(hidden());
+  beacons.scrollTo(0);
+  beacons.over = [beacons.element(280, 30)];
+  assert.ok(hidden());
+  beacons.over = [];
+  assert.equal(hidden(), false);
+  target.parentElement = Object.assign(beacons.element(100, 150), { overflow: 'auto', parentElement: document.body });
+  assert.ok(hidden());
+  target.parentElement = document.body;
+  target.visible = false;
+  assert.ok(hidden());
+});
+
+test('the text of a beacon takes the focus, and gives it back to the dot', () => {
+  const beacons = openBeacons((element) => ({ a: element(300, 40) }));
+  beacons.focused = beacons.dots.a;
+  beacons.render('a');
+  assert.equal(beacons.focused, beacons.beaconCard);
+  assert.equal(beacons.beaconCard.style.top, `${300 + 40 + 6 + 12}px`);
+  // It does not take it again when the page moves, or keep it.
+  beacons.focused = beacons.heading;
+  beacons.change();
+  assert.equal(beacons.focused, beacons.heading);
+
+  assert.equal(beacons.send('keydown', beacons.heading, { key: 'Escape' }).defaultPrevented, false);
+  beacons.focused = beacons.beaconCard;
+  assert.ok(beacons.send('keydown', beacons.beaconCard, { key: 'Escape' }).defaultPrevented);
+  beacons.send('pointerdown', beacons.beaconCard);
+  assert.deepEqual(beacons.said, ['Close a']);
+  beacons.send('pointerdown', beacons.heading);
+  assert.deepEqual(beacons.said, ['Close a', 'Close a']);
+  // Blazor removes the card, and the browser moves the focus to the body.
+  beacons.focused = document.body;
+  beacons.render(null);
+  assert.equal(beacons.focused, beacons.dots.a);
+});
+
+test('a beacon in a modal dialog shows there, and the others wait', () => {
+  let b;
+  const beacons = openBeacons((element) => ({ a: element(300, 40), b: (b = element(400, 40)) }));
+  assert.deepEqual(beacons.shown(), ['a', 'b']);
+  const dialog = beacons.openModal(b);
+  beacons.change();
+  assert.deepEqual(beacons.shown(), ['b']);
+  assert.equal(beacons.layer.parentElement, dialog);
+  beacons.modals = [];
+  beacons.change();
+  assert.deepEqual(beacons.shown(), ['a', 'b']);
+  assert.equal(beacons.layer.parentElement, beacons.home);
+});
+
+test('the focus goes to a target, or to what takes it inside', () => {
+  let button, field;
+  openBeacons((element) => ({
+    button: (button = Object.assign(element(300, 40), { matches: () => true, querySelectorAll: () => [] })),
+    form: Object.assign(element(400, 40), { matches: () => false, querySelectorAll: () => [(field = element(410, 20))] }),
+  }));
+  focusTarget('button');
+  assert.equal(document.activeElement, button);
+  focusTarget('form');
+  assert.equal(document.activeElement, field);
+  focusTarget('nothing');
+  assert.equal(document.activeElement, field);
 });
 
 let kept;

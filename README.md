@@ -1,6 +1,6 @@
 # Klyroo.Guides
 
-In-app guides for Blazor: step-by-step tours that point at the buttons and fields of your app, across its pages, with a getting started checklist and the progress of each user.
+In-app guides for Blazor: step-by-step tours that point at the buttons and fields of your app, across its pages, with beacons, a getting started checklist and the progress of each user.
 
 [![CI](https://github.com/klyroo/klyroo-guides/actions/workflows/ci.yml/badge.svg)](https://github.com/klyroo/klyroo-guides/actions/workflows/ci.yml)
 [![NuGet](https://img.shields.io/nuget/vpre/Klyroo.Guides.svg)](https://www.nuget.org/packages/Klyroo.Guides)
@@ -32,6 +32,7 @@ A tour looks like a tooltip with a Next button. What makes it hard is everything
 | A question that leads to different steps | [Ask the user where to go](docs/guides.md#ask-the-user-where-to-go) |
 | A step in a drawer, a tab or a dialog | [Prepare the page for a step](docs/guides.md#prepare-the-page-for-a-step) |
 | A getting started card on the home page | [Show a getting started checklist](docs/guides.md#show-a-getting-started-checklist) |
+| A discreet dot on a new feature | [Point out something new with a beacon](docs/guides.md#point-out-something-new-with-a-beacon) |
 | Steps that only administrators see | [Leave out a step or a guide](docs/guides.md#leave-out-a-step-or-a-guide) |
 | Progress that follows the user from one device to another | [Keep the progress with the account](docs/guides.md#keep-the-progress-with-the-account) |
 | Numbers on where users give up | [Send events to your analytics](docs/guides.md#send-events-to-your-analytics) |
@@ -44,9 +45,10 @@ A tour looks like a tooltip with a Next button. What makes it hard is everything
 - **Branches**: a step can ask a question with `Choices`, or jump with `NextStepId`. Back returns to the step the user really saw.
 - **Steps that prepare the page**: `OnBeforeShowAsync` opens a drawer or a tab and `OnAfterLeaveAsync` closes it, with cancellation when the user moves on.
 - **Getting started checklist**: `KlyGuideChecklist` lists the guides with a progress bar, a check mark for each completed one, and a button to start, continue or see it again.
+- **Beacons**: `KlyGuideBeacons` puts a dot on an element for something new. It opens a short text or starts a guide, does not dim the page, and stays away once it is dismissed.
 - **Conditions and versions**: `SkipWhen` leaves out a step, `AvailableWhen` a whole guide, and a higher `Version` shows a guide again to the people who completed the old one.
 - **Progress per user**: kept in the local storage of the browser, or in your database with an `IGuideProgressStore`. `GuideService.Occurred` reports each start, step, end and missing target.
-- **Themeable like Klyroo.UI**: both components have slots with default classes that you extend in `AddKlyrooGuides`, and a typed `Ui` parameter for one instance. `StepContent` adds a picture or a video to a step.
+- **Themeable like Klyroo.UI**: the components have slots with default classes that you extend in `AddKlyrooGuides`, and a typed `Ui` parameter for one instance. `StepContent` adds a picture or a video to a step.
 - **Translated texts**: the buttons and counters follow the Klyroo.UI locale, in twelve languages (English reviewed, the others are drafts). Your own texts can be functions, read again for each user.
 
 ## Packages
@@ -54,12 +56,12 @@ A tour looks like a tooltip with a Next button. What makes it hard is everything
 | Package | Description |
 | :--- | :--- |
 | [`Klyroo.Guides.Core`](https://www.nuget.org/packages/Klyroo.Guides.Core) | `Guide`, `GuideStep`, `GuideService` and the `IGuideProgressStore` contract. No UI dependency, NativeAOT compatible. |
-| [`Klyroo.Guides`](https://www.nuget.org/packages/Klyroo.Guides) | `KlyGuideProvider` and `KlyGuideChecklist` for Blazor. Builds on [Klyroo.UI](https://github.com/klyroo/klyroo-ui) and includes the Core package. |
+| [`Klyroo.Guides`](https://www.nuget.org/packages/Klyroo.Guides) | `KlyGuideProvider`, `KlyGuideChecklist` and `KlyGuideBeacons` for Blazor. Builds on [Klyroo.UI](https://github.com/klyroo/klyroo-ui) and includes the Core package. |
 
 ## Prerequisites
 
 - **The .NET 10 or .NET 11 SDK**, and an app that targets `net10.0` or `net11.0`. The packages are prereleases, so every `dotnet add package` command needs `--prerelease`.
-- **A Blazor app** for `Klyroo.Guides`: a Blazor Web App or a .NET MAUI Blazor Hybrid app, with an interactive render mode for the provider and the checklist. In a WebAssembly or Auto app, register the services in the server project and in the `.Client` project.
+- **A Blazor app** for `Klyroo.Guides`: a Blazor Web App or a .NET MAUI Blazor Hybrid app, with an interactive render mode for the provider, the checklist and the beacons. In a WebAssembly or Auto app, register the services in the server project and in the `.Client` project.
 - **Klyroo.UI set up in the app.** `Klyroo.Guides` brings the Klyroo.UI package, and `AddKlyrooGuides()` registers its services, but the layout still needs the Klyroo.UI stylesheets in `<head>` and `<KlyApp>` around the body, as described in the [Klyroo.UI installation](https://github.com/klyroo/klyroo-ui#installation).
 - **A browser with the native popover API**, which Klyroo.UI uses too: Chrome and Edge 114, Safari 17 or Firefox 125, or later. In a .NET MAUI app, that means iOS or Mac Catalyst 17, or an Android System WebView 114 or later.
 

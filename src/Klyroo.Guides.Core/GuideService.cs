@@ -56,13 +56,14 @@ public sealed class GuideService
     {
         ArgumentNullException.ThrowIfNull(catalog);
         ArgumentNullException.ThrowIfNull(store);
+        catalog.ValidateBeacons();
         _catalog = catalog;
         _store = store;
         _time = time ?? TimeProvider.System;
         _services = services;
     }
 
-    /// <summary>Raised when the current step or the progress of a guide changes.</summary>
+    /// <summary>Raised when the current step, the progress of a guide or a beacon changes.</summary>
     public event Action? Changed;
 
     /// <summary>Raised for each thing that happens in a guide, to send it to your analytics. To prepare the page for a step, see <see cref="GuideStep.OnBeforeShowAsync"/>.</summary>
@@ -326,6 +327,54 @@ public sealed class GuideService
         var next = Next(guide, _index);
         if (next >= 0) return MoveToAsync(next, backwards: false, cameFrom: -1);
         return _seen ? EndAsync(guide, GuideStatus.Completed) : AbandonAsync(guide);
+    }
+
+    /// <summary>
+    /// The beacons to show on a page: available to this user, not dismissed, and whose guide, if they have one, still has something to teach. Empty while a
+    /// guide runs, and until the stored progress was read (<see cref="LoadAsync"/>). A target that is not on the page is for the UI to leave out.
+    /// </summary>
+    /// <param name="route">The address of the page, relative to the base address of the app. The query and the fragment do not count.</param>
+    public IReadOnlyList<GuideBeacon> BeaconsFor(string route)
+    {
+        ArgumentNullException.ThrowIfNull(route);
+        return !IsLoaded || Current is not null ? [] : [.. _catalog.Beacons.Where(b => IsOn(route, b.Route) && Shows(b))];
+    }
+
+    private bool Shows(GuideBeacon beacon)
+    {
+        if (!beacon.IsAvailable || ProgressOf(beacon.Key) is { Status: GuideStatus.Dismissed } dismissed && dismissed.Version >= beacon.Version) return false;
+        if (beacon.GuideId is null) return true;
+        // A guide this user does not have leaves the text, if there is one.
+        return GuideOf(beacon) is { } guide ? StatusOf(guide) is GuideStatus.NotStarted or GuideStatus.InProgress : !beacon.Text.IsEmpty;
+    }
+
+    /// <summary>The guide a beacon starts, or <see langword="null"/> when it has none or this user cannot have it.</summary>
+    /// <param name="beacon">The beacon.</param>
+    public Guide? GuideOf(GuideBeacon beacon)
+    {
+        ArgumentNullException.ThrowIfNull(beacon);
+        return beacon.GuideId is { } id && _catalog.TryGet(id, out var guide) && guide.IsAvailable ? guide : null;
+    }
+
+    /// <summary>Takes a beacon away for good: it does not come back unless its <see cref="GuideBeacon.Version"/> is raised.</summary>
+    /// <param name="beaconId">The name of the beacon.</param>
+    /// <exception cref="ArgumentException">No beacon has this name.</exception>
+    public async Task DismissBeaconAsync(string beaconId)
+    {
+        ArgumentNullException.ThrowIfNull(beaconId);
+        var beacon = _catalog.Beacons.FirstOrDefault(b => b.Id == beaconId)
+            ?? throw new ArgumentException($"No beacon is named '{beaconId}'. Add it in AddKlyrooGuides(g => g.AddBeacon(...)).", nameof(beaconId));
+        var stored = StoreAsync(new GuideProgress(beacon.Key, beacon.Version, GuideStatus.Dismissed, null, _time.GetUtcNow()));
+        Changed?.Invoke();
+        await stored;
+    }
+
+    /// <summary>Forgets that the user dismissed a beacon, so that it shows again.</summary>
+    /// <param name="beaconId">The name of the beacon.</param>
+    public Task ResetBeaconAsync(string beaconId)
+    {
+        ArgumentNullException.ThrowIfNull(beaconId);
+        return ResetAsync(GuideBeacon.KeyOf(beaconId));
     }
 
     private bool _served;

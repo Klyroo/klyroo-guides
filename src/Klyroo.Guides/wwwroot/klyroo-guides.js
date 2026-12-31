@@ -1,5 +1,6 @@
 // The browser side of Klyroo.Guides: finds the target of a step, cuts it out of the mask, places the card beside it, keeps the keyboard in
-// the guide, goes into the modal dialog that holds the target, and keeps the progress in the local storage. The markup belongs to KlyGuideProvider; this module only moves it.
+// the guide, goes into the modal dialog that holds the target, puts the beacons on theirs, and keeps the progress in the local storage. The markup belongs
+// to KlyGuideProvider and KlyGuideBeacons; this module only moves it.
 
 const MARGIN = 8;
 const GAP = 12;
@@ -180,16 +181,21 @@ const homes = new WeakMap();
 
 const part = (root, name) => root.querySelector(`[data-slot="guide-${name}"]`);
 
-function begin(root) {
+function atHome(root) {
   if (!homes.has(root)) homes.set(root, root.parentElement);
   if (!root.isConnected) settle(root, null);
+}
+
+function begin(root) {
+  atHome(root);
   if (current) {
     stop();
     return;
   }
   returnTo = document.activeElement === document.body ? null : document.activeElement;
   lastModal = null;
-  modals = [];
+  // The beacons keep the list up to date between two guides.
+  if (!beacons) modals = [];
 }
 
 /**
@@ -419,6 +425,152 @@ function onClick(state, event) {
   if (!step.advanceOnClick || state.clicked || !target?.contains(event.target)) return;
   state.clicked = true;
   state.dotnet.invokeMethodAsync('TargetClicked', step.id);
+}
+
+// Beacons: the dots of KlyGuideBeacons, in one layer over the page.
+
+let beacons = null;
+
+/**
+ * Puts the dots of `root` on their targets and the card of the open one beside its target. `items` are { id, target, placement } and `open` is the id of the
+ * open beacon or null; `dotnet` hears "Close" when the user leaves the card with Escape or a click elsewhere. Call it after each render that changes them.
+ */
+export function showBeacons(root, dotnet, items, open) {
+  root ??= beacons?.root;
+  if (!root) return;
+  if (beacons && beacons.root !== root) hideBeacons();
+  atHome(root);
+  if (!root.isConnected) return;
+  if (!beacons) {
+    if (!current) modals = [];
+    const state = (beacons = { root, held: false, abort: new AbortController() });
+    const { signal } = state.abort;
+    state.watcher = watch(root, () => updateBeacons(state));
+    document.addEventListener('keydown', (event) => onBeaconKey(state, event), { signal });
+    document.addEventListener('pointerdown', (event) => onBeaconAway(state, event), { signal, capture: true });
+  }
+  const last = beacons.open ?? null;
+  Object.assign(beacons, { dotnet, items, open, entering: open !== null && open !== last });
+  updateBeacons(beacons);
+  // The card was closed with the focus in it, and the focus went with it.
+  if (last !== null && open === null && document.activeElement === document.body) root.querySelector(`[data-beacon="${CSS.escape(last)}"]`)?.focus({ preventScroll: true });
+}
+
+export function hideBeacons() {
+  if (!beacons) return;
+  const { root, watcher, abort } = beacons;
+  watcher.stop();
+  abort.abort();
+  beacons = null;
+  close({ root });
+  settle(root, null);
+}
+
+/** Gives the focus to a target, or to the first element in it that takes it. */
+export function focusTarget(name) {
+  const target = named(name).find(isVisible);
+  if (target) tabbables(target)[0]?.focus({ preventScroll: true });
+}
+
+function updateBeacons(state) {
+  if (beacons !== state) return;
+  const { root, items } = state;
+  const modal = topModal();
+  const viewport = windowSize();
+  const rtl = getComputedStyle(root.isConnected ? root : document.documentElement).direction === 'rtl';
+  const placed = [];
+  const hidden = [];
+  const spots = new Map();
+  for (const item of items) {
+    const elements = named(item.target);
+    const target = elements.find((element) => isVisible(element) && (!modal || modal.contains(element)));
+    if (!target) {
+      hidden.push(...elements);
+      continue;
+    }
+    placed.push(target);
+    const spot = spotOf(root, target, viewport, rtl);
+    if (spot) spots.set(item.id, { ...spot, target });
+  }
+  const card = part(root, 'beacon-card');
+  state.watcher.observe([...new Set(placed)], [...hidden, document.documentElement, card].filter(Boolean));
+  settle(root, spots.size > 0 ? modal : null, state);
+  // Blazor removed the beacons.
+  if (!root.isConnected) {
+    hideBeacons();
+    return;
+  }
+  for (const item of items) put(root.querySelector(`[data-beacon="${CSS.escape(item.id)}"]`), spots.get(item.id));
+  if (spots.size === 0) {
+    close(state);
+    return;
+  }
+  const opening = !root.matches(':popover-open');
+  if (opening) root.showPopover();
+  const spot = spots.get(state.open);
+  if (!card) return;
+  const { placement } = items.find((item) => item.id === state.open) ?? {};
+  put(card, spot && place(holeOf(spot.target), { width: card.offsetWidth, height: card.offsetHeight }, viewport, placement, rtl));
+  if (spot && (state.entering || (opening && state.held))) {
+    card.focus({ preventScroll: true });
+    state.entering = false;
+  }
+  state.held = false;
+}
+
+/**
+ * Where the dot of a target goes: its top corner, at the end of the line. Null when the user cannot see that corner: out of the window, cut by a container
+ * that scrolls, or under something else, such as a header that stays in place or an open menu.
+ */
+function spotOf(root, target, viewport, rtl) {
+  const box = target.getBoundingClientRect();
+  const x = rtl ? box.x : box.x + box.width;
+  // In from the corner, on the target itself.
+  const [nearX, nearY] = [Math.min(4, box.width / 2), Math.min(4, box.height / 2)];
+  const seen = { x: rtl ? x + nearX : x - nearX, y: box.y + nearY };
+  if (seen.x < 0 || seen.y < 0 || seen.x >= viewport.width || seen.y >= viewport.height) return null;
+  const top = document.elementsFromPoint(seen.x, seen.y).find((element) => !root.contains(element));
+  // A round corner, or a target the pointer goes through, shows what is behind it: an element around it.
+  if (!top || !(target.contains(top) || top.contains(target)) || isCut(target, seen)) return null;
+  return { x: Math.round(clamp(x, MARGIN + 4, viewport.width - MARGIN - 4)), y: Math.round(clamp(box.y, MARGIN + 4, viewport.height - MARGIN - 4)) };
+}
+
+// What a container cuts off is not drawn there, and the hit test finds an element around the container.
+function isCut(target, { x, y }) {
+  for (let parent = target.parentElement; parent && parent !== document.body; parent = parent.parentElement) {
+    if (getComputedStyle(parent).overflow === 'visible') continue;
+    const box = parent.getBoundingClientRect();
+    if (x < box.x || y < box.y || x > box.x + box.width || y > box.y + box.height) return true;
+  }
+  return false;
+}
+
+/** Puts an element at a place, or hides it. Runs after anything that moves on the page: writes only what changed. */
+function put(element, spot) {
+  if (!element) return;
+  if (!spot) {
+    if ('shown' in element.dataset) delete element.dataset.shown;
+    return;
+  }
+  const [left, top] = [`${spot.x}px`, `${spot.y}px`];
+  if (element.style.left !== left) element.style.left = left;
+  if (element.style.top !== top) element.style.top = top;
+  if (!('shown' in element.dataset)) element.dataset.shown = '';
+}
+
+const closeBeacon = (state) => state.dotnet.invokeMethodAsync('Close', state.open);
+
+function onBeaconKey(state, event) {
+  if (event.key !== 'Escape' || event.defaultPrevented || state.open === null) return;
+  // A menu that opened since, or the dialog behind, has the key for itself unless the user is in the card.
+  if (!part(state.root, 'beacon-card')?.contains(document.activeElement)) return;
+  event.preventDefault();
+  closeBeacon(state);
+}
+
+function onBeaconAway(state, event) {
+  // The dots open and close by themselves.
+  if (state.open !== null && !state.root.contains(event.target)) closeBeacon(state);
 }
 
 // Progress. The storage can be blocked (a private window, a policy) or full: the guides then work and start again with the next visit.

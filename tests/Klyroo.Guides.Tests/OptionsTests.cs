@@ -36,12 +36,18 @@ public sealed class OptionsTests
                 {
                     string s => s,
                     Func<int, int, string> f => f(2, 5),
+                    Func<string, string> f => f("25"),
                     _ => throw new InvalidOperationException($"{property.Name} has an unexpected type."),
                 };
                 Assert.False(string.IsNullOrWhiteSpace(shown), $"{code}.{property.Name}");
                 if (property.PropertyType != typeof(string)) Assert.True(shown.Contains('2') && shown.Contains('5'), $"{code}.{property.Name}: {shown}");
             }
-            if (code != "en") Assert.NotEqual(GuidesLocales.En.Next, texts.Next);
+            if (code != "en")
+            {
+                Assert.NotEqual(GuidesLocales.En.Next, texts.Next);
+                Assert.NotEqual(GuidesLocales.En.GotIt, texts.GotIt);
+                Assert.NotEqual(GuidesLocales.En.ShowMe, texts.ShowMe);
+            }
         }
     }
 
