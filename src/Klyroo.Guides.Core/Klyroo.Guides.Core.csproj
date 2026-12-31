@@ -11,6 +11,7 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Klyroo.Guides" />
+    <InternalsVisibleTo Include="Klyroo.Guides.Maui" />
     <InternalsVisibleTo Include="Klyroo.Guides.Tests" />
   </ItemGroup>
 </Project>

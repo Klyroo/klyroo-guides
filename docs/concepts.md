@@ -2,7 +2,7 @@
 
 This page explains how the pieces of Klyroo.Guides fit together and why they are shaped the way they are. For task recipes see [Guides](guides.md), and for every member see the [API reference](api-reference.md).
 
-## Two packages
+## The packages
 
 ```text
 Klyroo.Guides.Core                             Klyroo.Guides
@@ -17,9 +17,9 @@ GuideService   the guide that runs    ─Changed─► KlyGuideProvider    mask,
 IGuideProgressStore                   ◄─────── BrowserGuideProgressStore   local storage
 ```
 
-The core decides which step is current and what the user has seen. It knows nothing of elements, pages or Blazor: a route is a string to compare, and a target is a name. It also holds the built-in texts, in twelve languages, for any UI to use. The Blazor package draws the current step, goes to its page and tells the service what happened there. This is why a guide can be tested without a browser, and why another UI could draw it.
+The core decides which step is current and what the user has seen. It knows nothing of elements, pages or Blazor: a route is a string to compare, and a target is a name. It also holds the built-in texts, in twelve languages, for any UI to use. The Blazor package draws the current step, goes to its page and tells the service what happened there. This is why a guide can be tested without a browser, and why `Klyroo.Guides.Maui` can draw the same guides on native pages: it follows the same service, with views in place of elements and Shell in place of the address bar.
 
-The guides are in a singleton, because they are the same for everyone. `GuideService` is scoped: one per circuit in Interactive Server, one per app in WebAssembly.
+The guides are in a singleton, because they are the same for everyone. `GuideService` is scoped: one per circuit in Interactive Server, one per app in WebAssembly. In a native app it is a singleton.
 
 ## The life of a guide
 

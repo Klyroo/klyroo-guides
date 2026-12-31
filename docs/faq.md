@@ -41,7 +41,7 @@ In Development, the log of the app names the two most common mistakes: a guide t
 **Cause:** a modal dialog makes the rest of the page unavailable, and the target of the step is not in it. The guide comes back when the dialog closes.
 **Fix:** none is needed. When the dialog is part of the guide, give it a step of its own, see [Point into a dialog](guides.md#point-into-a-dialog).
 
-### The page stays dark and no card comes
+### The guide goes away between two steps and does not come back
 
 **Cause:** the `OnBeforeShowAsync` of the step has not ended.
 **Fix:** pass the cancellation token on to what the hook waits for, and give it a limit of its own when it depends on a server.

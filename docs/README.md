@@ -13,7 +13,7 @@ The documentation follows the [Diátaxis](https://diataxis.fr/) structure: a tut
 ## Reference
 
 - [API reference](api-reference.md): every public type and member, generated from the XML documentation.
-- [Platforms](platforms.md): render modes, .NET MAUI Blazor Hybrid, NativeAOT and trimming, and known limitations.
+- [Platforms](platforms.md): render modes, .NET MAUI Blazor Hybrid, native .NET MAUI, NativeAOT and trimming, and known limitations.
 - [FAQ](faq.md): troubleshooting by symptom, and frequent questions.
 - [Changelog](../CHANGELOG.md): what each release adds.
 

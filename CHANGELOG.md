@@ -15,6 +15,7 @@ All notable changes to this project are documented in this file. The format is b
 - New texts `GuidesTexts.Tip`, `GotIt` and `ShowMe` in the twelve languages. Only English is reviewed.
 - `GuideProgress.Visited` keeps the path of the user in a guide with branches. A store that does not keep it still works.
 - `GuideUi.Choices` and the `choices` slot style the answers of a step.
+- `Klyroo.Guides.Maui`: the guides on native .NET MAUI pages, with no web view. `KlyGuide.Target` names a view, `KlyGuideOverlay` lights it and shows the card, `KlyGuideBeacons` and `KlyGuideChecklist` do what they do in Blazor, and `UseKlyrooGuides` registers them with navigation through Shell and the progress in the preferences of the app (`PreferencesGuideProgressStore`). It is built from source and is not on NuGet. It was never run on a device.
 
 ### Changed
 

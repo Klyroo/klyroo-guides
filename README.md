@@ -35,6 +35,7 @@ A tour looks like a tooltip with a Next button. What makes it hard is everything
 | A discreet dot on a new feature | [Point out something new with a beacon](docs/guides.md#point-out-something-new-with-a-beacon) |
 | Steps that only administrators see | [Leave out a step or a guide](docs/guides.md#leave-out-a-step-or-a-guide) |
 | Progress that follows the user from one device to another | [Keep the progress with the account](docs/guides.md#keep-the-progress-with-the-account) |
+| Guides in a native .NET MAUI app | [Guide the user in a native MAUI app](docs/guides.md#guide-the-user-in-a-native-maui-app) |
 | Numbers on where users give up | [Send events to your analytics](docs/guides.md#send-events-to-your-analytics) |
 
 ## Features
@@ -57,6 +58,8 @@ A tour looks like a tooltip with a Next button. What makes it hard is everything
 | :--- | :--- |
 | [`Klyroo.Guides.Core`](https://www.nuget.org/packages/Klyroo.Guides.Core) | `Guide`, `GuideStep`, `GuideBeacon`, `GuideService`, the `IGuideProgressStore` contract and the built-in texts. No UI dependency, NativeAOT compatible. |
 | [`Klyroo.Guides`](https://www.nuget.org/packages/Klyroo.Guides) | `KlyGuideProvider`, `KlyGuideChecklist` and `KlyGuideBeacons` for Blazor. Builds on [Klyroo.UI](https://github.com/klyroo/klyroo-ui) and includes the Core package. |
+
+For native .NET MAUI apps without a `BlazorWebView`, the repository also includes [`Klyroo.Guides.Maui`](src/Klyroo.Guides.Maui/README.md) (built from source over `Klyroo.Guides.Core` and `Klyroo.UI.Maui`).
 
 ## Prerequisites
 
@@ -129,7 +132,7 @@ The guide opens on the first visit and does not come back once it is completed o
 
 ## Compatibility
 
-- .NET 10 and .NET 11, Blazor Web (Interactive Server, WebAssembly and Auto) and .NET MAUI Blazor Hybrid. There are no native MAUI controls: a native app can draw the steps itself over `GuideService`.
+- .NET 10 and .NET 11, Blazor Web (Interactive Server, WebAssembly and Auto) and .NET MAUI Blazor Hybrid. Native .NET MAUI with `Klyroo.Guides.Maui`, built from source and not yet run on a device.
 - Under static server rendering the components do nothing: a guide needs an interactive render mode.
 - A guide hides while a modal dialog that does not hold its target is open, see [Known limitations](docs/platforms.md#known-limitations).
 

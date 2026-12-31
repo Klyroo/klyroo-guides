@@ -19,6 +19,7 @@ Recipes for the tasks that come after [Getting started](getting-started.md). Eac
 - [Choose where the card goes](#choose-where-the-card-goes)
 - [Restyle a guide](#restyle-a-guide)
 - [Translate a guide](#translate-a-guide)
+- [Guide the user in a native MAUI app](#guide-the-user-in-a-native-maui-app)
 - [Test your guides](#test-your-guides)
 
 ## Start a guide by itself
@@ -273,7 +274,7 @@ The page listens to the service:
 
 What to expect from a hook:
 
-- **It can take time.** The page stays dark, without a card, until its task ends. The five seconds a step waits for its target start after it. For a page that takes longer to load its data, change them for the app: `AddKlyrooGuides(g => g.TargetTimeout = TimeSpan.FromSeconds(15))`.
+- **It can take time.** After a moment the guide goes away, and it comes back when the task ends. The five seconds a step waits for its target start after it. For a page that takes longer to load its data, change them for the app: `AddKlyrooGuides(g => g.TargetTimeout = TimeSpan.FromSeconds(15))`.
 - **It can be canceled.** The token is canceled when the guide leaves the step before the task ends. Pass it on to what you wait for. The next step waits until the hook has stopped, so two hooks never run at once.
 - **It can fail.** The step shows anyway, or is left out when its target is not there. The exception is in the log and in `GuideEventKind.Failed`. It never reaches the code that moved the guide.
 - **The second hook runs whenever the first one started**, even when the first one failed or was canceled. It is the place to close what the first one opened.
@@ -412,6 +413,49 @@ new Guide("first-invoice")
 Change a built-in text with `AddKlyrooGuides(g => g.Texts("fr", t => t with { Done = "Compris" }))`.
 
 The built-in texts are one `GuidesTexts` record per language. `GuidesLocales.Tables` lists them by language code, so you can see what there is to change.
+
+## Guide the user in a native MAUI app
+
+`Klyroo.Guides.Maui` shows the same guides on native .NET MAUI pages, with no web view. It is built from source, see [its README](../src/Klyroo.Guides.Maui/README.md) for the setup and the limits. Register the guides in `MauiProgram.cs`. A `Route` is a route of your Shell:
+
+```csharp
+builder.UseMauiApp<App>().UseKlyrooGuides(g => g
+    .Add(new Guide("first-invoice")
+    {
+        Title = "Send your first invoice",
+        AutoStart = true,
+        Steps =
+        [
+            new("create") { Title = "Create it here", Text = "Tap the button to go on.", Target = "new-invoice", Route = "//main/invoices", Advance = GuideAdvance.TargetClick },
+            new("customer") { Title = "Choose the customer", Target = "customer", Route = "invoice", Interactive = true },
+        ],
+    })
+    .AddBeacon(new GuideBeacon("export") { Title = "New: export", Text = "Get the list as a file.", Target = "export", Route = "//main/invoices" }));
+```
+
+Name the views with `KlyGuide.Target`, and put a `KlyGuideOverlay` on each page that has a step, inside a `KlyOverlayHost`:
+
+```xml
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:kly="clr-namespace:Klyroo.UI.Maui;assembly=Klyroo.UI.Maui"
+             xmlns:guides="clr-namespace:Klyroo.Guides.Maui;assembly=Klyroo.Guides.Maui"
+             x:Class="MyApp.InvoicesPage">
+    <kly:KlyOverlayHost>
+        <Grid RowDefinitions="Auto,*" Padding="16">
+            <HorizontalStackLayout Spacing="8">
+                <kly:KlyButton Text="New invoice" guides:KlyGuide.Target="new-invoice" />
+                <kly:KlyButton Text="Export" guides:KlyGuide.Target="export" />
+            </HorizontalStackLayout>
+            <guides:KlyGuideChecklist Grid.Row="1" VerticalOptions="Start" />
+            <guides:KlyGuideOverlay />
+            <guides:KlyGuideBeacons />
+        </Grid>
+    </kly:KlyOverlayHost>
+</ContentPage>
+```
+
+Branches, hooks, conditions, versions and `CompleteStepAsync` work as in the recipes above. Inject `GuideService` in a page or a view model to start a guide: it is a singleton in a native app.
 
 ## Test your guides
 
