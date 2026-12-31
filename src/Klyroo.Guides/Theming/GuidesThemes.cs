@@ -6,7 +6,7 @@ namespace Klyroo.Guides.Theming;
 internal static class GuidesThemes
 {
     public static ComponentTheme Guide() =>
-        new ComponentTheme("guide", "root", "mask", "highlight", "card", "header", "progress", "close", "title", "text", "body", "footer")
+        new ComponentTheme("guide", "root", "mask", "highlight", "card", "header", "progress", "close", "title", "text", "body", "choices", "footer")
             // A manual popover over the whole page: it is in the top layer, and lets the pointer through everywhere but on its own parts.
             .Slot("root", "pointer-events-none fixed inset-0 m-0 h-full max-h-none w-full max-w-none overflow-hidden border-0 bg-transparent p-0")
             .Slot("mask", "pointer-events-auto absolute inset-0 bg-black/50")
@@ -19,6 +19,7 @@ internal static class GuidesThemes
             .Slot("title", "m-0 text-base font-semibold [overflow-wrap:anywhere] text-(--klyroo-text-highlighted)")
             .Slot("text", "m-0 whitespace-pre-line [overflow-wrap:anywhere]")
             .Slot("body", "min-w-0")
+            .Slot("choices", "mt-1 flex flex-col gap-2")
             .Slot("footer", "mt-2 flex items-center justify-end gap-2");
 
     public static ComponentTheme Checklist() =>

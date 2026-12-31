@@ -55,8 +55,8 @@ flowchart LR
 
 | Path | What lives there |
 | :--- | :--- |
-| `src/Klyroo.Guides.Core/Guide.cs`, `GuideStep.cs`, `GuideText.cs`, `GuideCatalog.cs` | What an app writes: guides, steps, their texts, and the list of guides with its checks. |
-| `src/Klyroo.Guides.Core/GuideService.cs` | The runner: which step is current, what comes next, what opens on a page, what is stored. |
+| `src/Klyroo.Guides.Core/Guide.cs`, `GuideStep.cs`, `GuideChoice.cs`, `GuideText.cs`, `GuideCatalog.cs` | What an app writes: guides, steps, choices, their texts, and the list of guides with its checks. |
+| `src/Klyroo.Guides.Core/GuideService.cs` | The runner: which step is current, what comes next, the hooks, what opens on a page, what is stored. |
 | `src/Klyroo.Guides.Core/GuideProgress.cs`, `IGuideProgressStore.cs` | The progress of a user, its JSON, and the contract of a store. |
 | `src/Klyroo.Guides/KlyGuideProvider.razor`, `KlyGuideChecklist.razor` | The components. The provider also follows the pages of the app and answers the browser module. |
 | `src/Klyroo.Guides/Theming/GuidesThemes.cs`, `*Ui.cs`, `KlyrooGuidesOptions.cs` | The default classes of every slot, the `GuideUi` and `GuideChecklistUi` records for one instance, and the options `AddKlyrooGuides` configures. |
@@ -64,7 +64,7 @@ flowchart LR
 | `src/Klyroo.Guides/wwwroot` | `klyroo-guides.js` and `klyroo-guides.css` (see below). |
 | `build/build-css.sh` | Regenerates `klyroo-guides.css` from the sources with the Tailwind CLI (see [The stylesheet](#the-stylesheet-and-the-browser-module)). |
 | `tests/Klyroo.Guides.Tests` | bUnit tests of the components and xUnit tests of the core. |
-| `tests/js` | Tests of the geometry and the storage of the browser module, with `node --test`. |
+| `tests/js` | Tests of the browser module, with `node --test`. |
 | `examples/GuidesCoreExample` | A console app that uses `Klyroo.Guides.Core` alone, also published with NativeAOT (see [Platforms](docs/platforms.md#nativeaot-and-trimming)). |
 | `skills/klyroo-guides/SKILL.md` | The instructions an AI coding agent reads to use the library. It names parameters and types, so a change to a public API usually needs a line there too. |
 | `docs/` | The pages of [guides.klyroo.xyz](https://guides.klyroo.xyz/). `docs/api-reference.md`, `docs/components.md` and `docs/components/` are generated: do not edit them by hand. |
@@ -85,7 +85,7 @@ The build treats warnings as errors and nullable reference types are enabled eve
 ## The stylesheet and the browser module
 
 - `src/Klyroo.Guides/wwwroot/klyroo-guides.css` is generated: the Tailwind CSS v4 theme variables and the utility classes that the sources of `src/Klyroo.Guides` use, so an app needs no Tailwind build of its own. Do not edit it by hand. When your change adds or removes a utility class, run `build/build-css.sh` and commit the stylesheet with the change. The script compiles with the Tailwind CLI 4.3.5 that the Klyroo.UI build caches under `~/.klyroo/tailwind/` (building the documentation site fetches it), and its header explains how to point it at another binary.
-- `src/Klyroo.Guides/wwwroot/klyroo-guides.js` is readable source: it finds the target of a step, places the card, keeps the keyboard in the guide and stores the progress. Edit it directly and keep its exports. `tests/js` covers the geometry and the storage, and the bUnit tests only stub the module, so describe in the pull request how you checked a change in a browser. The playground of klyroo-stack has a page for it (`/guides`).
+- `src/Klyroo.Guides/wwwroot/klyroo-guides.js` is readable source: it finds the target of a step, places the card, keeps the keyboard in the guide and stores the progress. Edit it directly and keep its exports. `tests/js` runs it over a page of a few objects, with observers that fire when the test says so, and the bUnit tests only stub it, so describe in the pull request how you checked a change in a browser. The playground of klyroo-stack has a page for it (`/guides`).
 
 ## Documentation site
 

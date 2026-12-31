@@ -15,7 +15,7 @@ A guide is a list of steps written in C#. Each step has a text and, usually, the
 A tour looks like a tooltip with a Next button. What makes it hard is everything around it:
 
 - **Steps follow the user across pages.** A step has a `Route`, and the guide goes there before it shows the step. The step is stored before the page changes, so a full page load continues at the same place.
-- **Nothing breaks when the page changes.** A step waits for its target, follows it when it moves, skips it when it does not come, and says so in the log in Development. A user who goes elsewhere pauses the guide, and finds it again on the way back.
+- **Nothing breaks when the page changes.** A step waits for its target, follows it when it moves, goes into the modal dialog that holds it, skips it when it does not come, and says so in the log in Development. A user who goes elsewhere pauses the guide, and finds it again on the way back.
 - **A step can wait for the real action.** `GuideAdvance.TargetClick` moves on when the user clicks the target, and `GuideAdvance.App` when your code calls `CompleteStepAsync` after the record is saved, so a guide can teach by doing instead of by reading.
 - **It works with a keyboard and a screen reader.** Each step is a named dialog that takes the focus, Tab stays in the card (and in the target when the step lets the user use it), Escape closes the guide, and the focus goes back to where it was.
 - **The progress is yours.** It is kept in the browser by default. Implement the three methods of `IGuideProgressStore` over your database, and a guide completed on a laptop does not come back on a phone.
@@ -29,6 +29,8 @@ A tour looks like a tooltip with a Next button. What makes it hard is everything
 | A "Show me how" button next to a complex form | [Start a guide from a button](docs/guides.md#start-a-guide-from-a-button) |
 | A guide that goes through several pages | [Guide the user across pages](docs/guides.md#guide-the-user-across-pages) |
 | A tutorial where the user creates a real record | [Wait for the user to do something](docs/guides.md#wait-for-the-user-to-do-something) |
+| A question that leads to different steps | [Ask the user where to go](docs/guides.md#ask-the-user-where-to-go) |
+| A step in a drawer, a tab or a dialog | [Prepare the page for a step](docs/guides.md#prepare-the-page-for-a-step) |
 | A getting started card on the home page | [Show a getting started checklist](docs/guides.md#show-a-getting-started-checklist) |
 | Steps that only administrators see | [Leave out a step or a guide](docs/guides.md#leave-out-a-step-or-a-guide) |
 | Progress that follows the user from one device to another | [Keep the progress with the account](docs/guides.md#keep-the-progress-with-the-account) |
@@ -39,6 +41,8 @@ A tour looks like a tooltip with a Next button. What makes it hard is everything
 - **Step-by-step tours**: `KlyGuideProvider` darkens the page except for the target of the step, scrolls to it, and places a card on the side that has room, in left-to-right and right-to-left pages.
 - **Pages and automatic starts**: a step goes to its `Route`, a guide with `AutoStart` opens once per user on the page of its first step, and a guide left in the middle continues where it stopped.
 - **Learning by doing**: a step moves on with the Next button, a click on its target, or a call from your code when the work is done.
+- **Branches**: a step can ask a question with `Choices`, or jump with `NextStepId`. Back returns to the step the user really saw.
+- **Steps that prepare the page**: `OnBeforeShowAsync` opens a drawer or a tab and `OnAfterLeaveAsync` closes it, with cancellation when the user moves on.
 - **Getting started checklist**: `KlyGuideChecklist` lists the guides with a progress bar, a check mark for each completed one, and a button to start, continue or see it again.
 - **Conditions and versions**: `SkipWhen` leaves out a step, `AvailableWhen` a whole guide, and a higher `Version` shows a guide again to the people who completed the old one.
 - **Progress per user**: kept in the local storage of the browser, or in your database with an `IGuideProgressStore`. `GuideService.Occurred` reports each start, step, end and missing target.
@@ -125,7 +129,7 @@ The guide opens on the first visit and does not come back once it is completed o
 
 - .NET 10 and .NET 11, Blazor Web (Interactive Server, WebAssembly and Auto) and .NET MAUI Blazor Hybrid. There are no native MAUI controls: a native app can draw the steps itself over `GuideService`.
 - Under static server rendering the components do nothing: a guide needs an interactive render mode.
-- A step cannot point at an element inside an open modal dialog, see [Known limitations](docs/platforms.md#known-limitations).
+- A guide hides while a modal dialog that does not hold its target is open, see [Known limitations](docs/platforms.md#known-limitations).
 
 ## Klyroo ecosystem
 

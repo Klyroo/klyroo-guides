@@ -9,46 +9,59 @@
 
 @if (Guides.Current is { } guide && Guides.Step is { } step)
 {
-    @* The script opens the popover once the target is on the page: nothing shows in a corner while it waits. *@
-    <div @ref="_root" popover="manual" class="@_slots["root"]" data-slot="guide" data-guide-id="@guide.Id" data-step="@step.Id" @attributes="AdditionalAttributes">
-        <div class="@_slots["mask"]" data-slot="guide-mask" aria-hidden="true"></div>
-        @* The mask lets the pointer through its hole: a step whose target cannot be used closes the hole again, without covering what it shows. *@
-        <div class="@(step.IsTargetUsable ? "absolute" : "pointer-events-auto absolute")" data-slot="guide-blocker" aria-hidden="true" hidden></div>
-        <div class="@_slots["highlight"]" data-slot="guide-highlight" aria-hidden="true" hidden></div>
-        <div @key="(guide.Id, step.Id)" class="@_slots["card"]" data-slot="guide-card" role="dialog" tabindex="-1"
-             aria-modal="@(step.IsTargetUsable ? "false" : "true")" aria-labelledby="@TitleId" aria-describedby="@TextId">
-            <div class="@_slots["header"]" data-slot="guide-header">
-                @if (Guides.Count > 1)
-                {
-                    <span class="@_slots["progress"]" data-slot="guide-progress">@Texts.StepOf(Guides.Position, Guides.Count)</span>
-                }
-                @if (Dismissible)
-                {
-                    <KlyButton Variant="KlyButtonVariant.Ghost" Color="KlyColor.Neutral" Size="KlySize.Xs" Square="true" Class="@_slots["close"]" LeadingIcon="@CloseIcon"
-                               aria-label="@Texts.Close" data-slot="guide-close" OnClick="@(() => ActAsync(Guides.DismissAsync))" />
-                }
-            </div>
-            <h2 id="@TitleId" class="@_slots["title"]" data-slot="guide-title">@step.Title.Value</h2>
-            <div id="@TextId" class="@_slots["body"]" data-slot="guide-body">
-                @if (!step.Text.IsEmpty)
-                {
-                    <p class="@_slots["text"]" data-slot="guide-text">@step.Text.Value</p>
-                }
-                @StepContent?.Invoke(step)
-            </div>
-            @if (Guides.CanGoBack || step.Advance == GuideAdvance.Button)
-            {
-                <div class="@_slots["footer"]" data-slot="guide-footer">
-                    @if (Guides.CanGoBack)
+    @* The script opens the popover once the target is on the page: nothing shows in a corner while it waits. It moves the popover into the modal dialog that
+       holds the target and back: alone in this element, it can leave without Blazor taking another node for it. *@
+    <div class="contents" data-slot="guide-home">
+        <div @ref="_root" popover="manual" class="@_slots["root"]" data-slot="guide" data-guide-id="@guide.Id" data-step="@step.Id" @attributes="AdditionalAttributes">
+            <div class="@_slots["mask"]" data-slot="guide-mask" aria-hidden="true"></div>
+            @* The mask lets the pointer through its hole: a step whose target cannot be used closes the hole again, without covering what it shows. *@
+            <div class="@(step.IsTargetUsable ? "absolute" : "pointer-events-auto absolute")" data-slot="guide-blocker" aria-hidden="true" hidden></div>
+            <div class="@_slots["highlight"]" data-slot="guide-highlight" aria-hidden="true" hidden></div>
+            <div @key="(guide.Id, step.Id)" class="@_slots["card"]" data-slot="guide-card" role="dialog" tabindex="-1"
+                 aria-modal="@(step.IsTargetUsable ? "false" : "true")" aria-labelledby="@TitleId" aria-describedby="@TextId">
+                <div class="@_slots["header"]" data-slot="guide-header">
+                    @if (Guides.Count > 1)
                     {
-                        <KlyButton Variant="KlyButtonVariant.Ghost" Color="KlyColor.Neutral" Size="KlySize.Sm" Label="@Texts.Back" data-slot="guide-back" OnClick="@(() => ActAsync(Guides.BackAsync))" />
+                        <span class="@_slots["progress"]" data-slot="guide-progress">@Texts.StepOf(Guides.Position, Guides.Count)</span>
                     }
-                    @if (step.Advance == GuideAdvance.Button)
+                    @if (Dismissible)
                     {
-                        <KlyButton Size="KlySize.Sm" Label="@(Guides.IsLastStep ? Texts.Done : Texts.Next)" data-slot="guide-next" OnClick="@(() => ActAsync(Guides.NextAsync))" />
+                        <KlyButton Variant="KlyButtonVariant.Ghost" Color="KlyColor.Neutral" Size="KlySize.Xs" Square="true" Class="@_slots["close"]" LeadingIcon="@CloseIcon"
+                                   aria-label="@Texts.Close" data-slot="guide-close" OnClick="@(() => ActAsync(Guides.DismissAsync))" />
                     }
                 </div>
-            }
+                <h2 id="@TitleId" class="@_slots["title"]" data-slot="guide-title">@step.Title.Value</h2>
+                <div id="@TextId" class="@_slots["body"]" data-slot="guide-body">
+                    @if (!step.Text.IsEmpty)
+                    {
+                        <p class="@_slots["text"]" data-slot="guide-text">@step.Text.Value</p>
+                    }
+                    @StepContent?.Invoke(step)
+                </div>
+                @if (step.Choices.Count > 0)
+                {
+                    <div class="@_slots["choices"]" data-slot="guide-choices">
+                        @foreach (var choice in step.Choices)
+                        {
+                            <KlyButton @key="choice.Id" Variant="KlyButtonVariant.Outline" Color="KlyColor.Neutral" Size="KlySize.Sm" Block="true" Label="@choice.Label.Value" data-slot="guide-choice"
+                                       data-choice="@choice.Id" OnClick="@(() => ActAsync(() => Guides.ChooseAsync(choice.Id)))" />
+                        }
+                    </div>
+                }
+                @if (Guides.CanGoBack || HasNext(step))
+                {
+                    <div class="@_slots["footer"]" data-slot="guide-footer">
+                        @if (Guides.CanGoBack)
+                        {
+                            <KlyButton Variant="KlyButtonVariant.Ghost" Color="KlyColor.Neutral" Size="KlySize.Sm" Label="@Texts.Back" data-slot="guide-back" OnClick="@(() => ActAsync(Guides.BackAsync))" />
+                        }
+                        @if (HasNext(step))
+                        {
+                            <KlyButton Size="KlySize.Sm" Label="@(Guides.IsLastStep ? Texts.Done : Texts.Next)" data-slot="guide-next" OnClick="@(() => ActAsync(Guides.NextAsync))" />
+                        }
+                    </div>
+                }
+            </div>
         </div>
     </div>
 }

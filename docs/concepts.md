@@ -39,13 +39,34 @@ A guide **pauses** when the user goes to another page than the one of the step, 
 
 A step names its target, and the element carries the name in `data-guide`. The name is a contract between the guide and the page: a CSS selector would break with a change of markup, and an `ElementReference` would not work for an element of another page or component.
 
-The browser module then does the rest, on each frame while a step is shown:
+The browser module then does the rest, while a step is shown:
 
 1. It waits for a visible element with that name, for `TargetTimeout`. The first visible one counts, so a menu written once for the desktop and once for the phone can use the name twice.
 2. It scrolls to it, darkens the page except for a hole around it, and places the card on the preferred side, or on another one that has room.
 3. It follows the element when it moves, and looks for it again when Blazor replaces it.
 
+It does not poll. It listens to what can move an element: scrolls, changes of the markup and of sizes, transitions, and an `IntersectionObserver` cut to the place of the target, which fires when anything else moves it. A page at rest costs nothing.
+
 When the element never comes, the guide leaves the step out, in the direction the user was going. A guide that found nothing to show at all leaves no trace: it counts as not started, and gets another chance on the next visit. When the element was there and leaves, the guide pauses.
+
+## The path of the user
+
+The steps of a guide are a list, and `NextStepId` and `Choices` turn it into a graph. `GuideService` keeps the steps the user has seen, in order. Back takes the last one off. `Position` is the length of that path, and `Count` adds what follows if the user chooses nothing more. A guide with branches stores the path with the progress, so Back still works after a reload.
+
+The way through a guide without choices has to end, and this is checked when the guide is added. A loop can only be made by a user who chooses it.
+
+## Around a step
+
+A step with hooks has three moments:
+
+```text
+the guide goes to the step ─► OnBeforeShowAsync ─► the target is looked for, the card shows ─► the guide leaves ─► OnAfterLeaveAsync
+        IsPreparing = true                          IsPreparing = false, StepShown
+```
+
+The step becomes the current one and is stored at once, before its hook runs. A reload in the middle therefore comes back to it and runs the hook again. Hooks run one at a time, in order: the next step is not prepared before the last one is put back, and a canceled hook is waited for. This is what keeps a drawer that still opens from being closed first.
+
+An exception in a hook is an event and not an error of the caller. `CompleteStepAsync` is often called right after a record is saved, and a drawer that does not open must not look like a failed save.
 
 ## Going to another page
 
@@ -55,7 +76,7 @@ A step that waits for a click or an action often leads to another page by itself
 
 ## The page behind the guide
 
-The mask, the highlight and the card are a native popover in the top layer, so no `z-index` or `overflow` of the page cuts them. The hole of the mask is a clip path, which lets the pointer through: when the step lets the user use the target, it is really the element that is clicked, not a copy. When it does not, a transparent layer closes the hole.
+The mask, the highlight and the card are a native popover in the top layer, so no `z-index` or `overflow` of the page cuts them. An open modal dialog makes everything outside it unavailable, so the module moves the popover into the dialog while the target is there, and back after. The hole of the mask is a clip path, which lets the pointer through: when the step lets the user use the target, it is really the element that is clicked, not a copy. When it does not, a transparent layer closes the hole.
 
 The page scrolls to the target when the step opens, and again when a new size of the window, such as a rotated phone or an open keyboard, pushes the target out of view. The user can still scroll away from it.
 

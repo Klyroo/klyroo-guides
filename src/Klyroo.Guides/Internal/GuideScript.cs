@@ -27,8 +27,7 @@ internal sealed class GuideScript(IJSRuntime js, IGuideScriptHost host) : IAsync
     /// <summary>Shows a step. Throws <see cref="JSException"/> when the page cannot load the module.</summary>
     public async Task ShowAsync(ElementReference root, GuideStep step, TimeSpan timeout, bool dismissible)
     {
-        var module = _module ??= await js.InvokeAsync<IJSObjectReference>("import", ModulePath);
-        if (_disposed) return;
+        if (await ModuleAsync() is not { } module) return;
         _reference ??= DotNetObjectReference.Create(this);
         // Plain values only, so the call needs no reflection-based serialization of a custom type.
         await module.InvokeVoidAsync("show", root, _reference, new Dictionary<string, object?>
@@ -47,6 +46,18 @@ internal sealed class GuideScript(IJSRuntime js, IGuideScriptHost host) : IAsync
             ["dismissible"] = dismissible,
             ["timeout"] = timeout.TotalMilliseconds,
         });
+    }
+
+    /// <summary>Hides the step that was left while the next one is prepared. <see cref="ShowAsync"/> follows.</summary>
+    public async Task WaitAsync(ElementReference root)
+    {
+        if (await ModuleAsync() is { } module) await module.InvokeVoidAsync("wait", root);
+    }
+
+    private async Task<IJSObjectReference?> ModuleAsync()
+    {
+        var module = _module ??= await js.InvokeAsync<IJSObjectReference>("import", ModulePath);
+        return _disposed ? null : module;
     }
 
     public async Task HideAsync()

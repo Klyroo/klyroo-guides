@@ -18,8 +18,8 @@ namespace Klyroo.Guides;
 /// </para>
 /// <para>
 /// The card is a dialog: each step moves the focus into it, Tab stays in the card (and in the target, when the step lets the user use it), Escape
-/// closes the guide, and the focus goes back to where it was at the end. A guide hides while a modal dialog of the page is open, because the browser
-/// makes everything outside such a dialog unavailable: a step cannot point into a modal.
+/// closes the guide, and the focus goes back to where it was at the end. A step whose target is in an open modal dialog shows above that dialog. The
+/// other steps hide while a modal dialog is open, because the browser makes everything outside such a dialog unavailable.
 /// </para>
 /// </remarks>
 /// <example>
@@ -36,9 +36,14 @@ public partial class KlyGuideProvider
     private GuideScript? _script;
     private (Guide Guide, GuideStep Step)? _shown;
 
+    // Whether the script was told to show the current step, or to wait for it.
+    private bool _drawn;
+    private bool _waiting;
+
     // The page the current step is on, and whether the next change of page belongs to the step: the click or the action that ended the previous step led there.
     private string _page = "";
     private bool _follow;
+    private GuideStep? _wentTo;
     private bool _disposed;
 
     /// <summary>Content added to the card of a step, under its text: a picture, a video, a list. It receives the step, so a <c>switch</c> on its <see cref="GuideStep.Id"/> picks the content.</summary>
@@ -66,6 +71,7 @@ public partial class KlyGuideProvider
     protected override void OnInitialized()
     {
         Guides.AttachProvider();
+        Guides.Navigator = GoToAsync;
         Guides.Changed += OnGuidesChanged;
         Navigation.LocationChanged += OnLocationChanged;
     }
@@ -81,12 +87,20 @@ public partial class KlyGuideProvider
         await ShowCurrentAsync();
     }
 
-    private void OnGuidesChanged() => _ = InvokeAsync(StateHasChanged);
+    private void OnGuidesChanged() => _ = InvokeAsync(() =>
+    {
+        // At once, and not after the render: a click on the target can change the page before the browser has said that the step is there.
+        FollowStep();
+        StateHasChanged();
+    });
+
+    private static bool HasNext(GuideStep step) => step.Advance == GuideAdvance.Button && step.Choices.Count == 0;
 
     private string CurrentPage => Navigation.ToBaseRelativePath(Navigation.Uri);
 
     private void OnLocationChanged(object? sender, LocationChangedEventArgs e) => _ = InvokeAsync(async () =>
     {
+        _arrival?.TrySetResult();
         if (Guides.Step is { } step)
         {
             if (_follow || GuideRoute.IsSamePage(_page, CurrentPage))
@@ -104,30 +118,69 @@ public partial class KlyGuideProvider
 
     private Task OpenForPageAsync() => ActAsync(() => Guides.OpenForPageAsync(CurrentPage));
 
+    private TaskCompletionSource? _arrival;
+
+    // Goes to the page of a step. The page of a hook has to be there: it waits for the change of page, and for the page to render once.
+    private Task GoToAsync(string route, CancellationToken cancellationToken) => InvokeAsync(async () =>
+    {
+        if (_disposed || Guides.Step is not { } step || GuideRoute.IsSamePage(route, CurrentPage)) return;
+        _wentTo = step;
+        _follow = false;
+        _page = route;
+        // The page can load again and take this component with it: the step has to be stored first, so that the guide continues there.
+        await Guides.WhenStoredAsync();
+        if (_disposed || cancellationToken.IsCancellationRequested) return;
+        var arrival = _arrival = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Navigation.NavigateTo(route.TrimStart('/'));
+        // Without a hook, the script waits for the target and there is nothing else to wait for. A page that refuses to be left never changes.
+        if (step.OnBeforeShowAsync is null) return;
+        await Task.WhenAny(arrival.Task, Task.Delay(GuidesOptions.TargetTimeout, cancellationToken));
+    });
+
+    // What a change of page means depends on the step, see OnLocationChanged.
+    private void FollowStep()
+    {
+        if (Guides.Current is not { } guide || Guides.Step is not { } step)
+        {
+            _wentTo = null;
+            return;
+        }
+        if (_shown is { } shown && ReferenceEquals(shown.Guide, guide) && ReferenceEquals(shown.Step, step)) return;
+
+        _page = CurrentPage;
+        _follow = _shown is { } left && ReferenceEquals(left.Guide, guide) && left.Step.Advance != GuideAdvance.Button;
+        if (ReferenceEquals(_wentTo, step) || (step.Route is { } route && !GuideRoute.IsSamePage(route, _page)))
+        {
+            _follow = false;
+            _page = step.Route ?? _page;
+        }
+        _wentTo = null;
+        _shown = (guide, step);
+        _drawn = _waiting = false;
+    }
+
     private async Task ShowCurrentAsync()
     {
         if (_disposed) return;
-        if (Guides.Current is not { } guide || Guides.Step is not { } step)
+        if (Guides.Current is null || Guides.Step is not { } step)
         {
             if (_shown is null) return;
             _shown = null;
             await RunScriptAsync(s => s.HideAsync());
             return;
         }
-        if (_shown is { } shown && ReferenceEquals(shown.Guide, guide) && ReferenceEquals(shown.Step, step)) return;
-
-        _follow = _shown is { } left && ReferenceEquals(left.Guide, guide) && left.Step.Advance != GuideAdvance.Button;
-        _shown = (guide, step);
-        _page = CurrentPage;
-        if (step.Route is { } route && !GuideRoute.IsSamePage(route, _page))
+        FollowStep();
+        if (Guides.IsPreparing)
         {
-            _follow = false;
-            _page = route;
-            // The page can load again and take this component with it: the step has to be stored first, so that the guide continues there.
-            await Guides.WhenStoredAsync();
-            if (_disposed || !ReferenceEquals(Guides.Step, step)) return;
-            Navigation.NavigateTo(route.TrimStart('/'));
+            _drawn = false;
+            if (_waiting) return;
+            _waiting = true;
+            await RunScriptAsync(s => s.WaitAsync(_root));
+            return;
         }
+        if (_drawn) return;
+        _drawn = true;
+        _waiting = false;
         await RunScriptAsync(s => s.ShowAsync(_root, step, GuidesOptions.TargetTimeout, Dismissible));
     }
 
@@ -186,6 +239,7 @@ public partial class KlyGuideProvider
     {
         _disposed = true;
         Guides.Changed -= OnGuidesChanged;
+        if (Guides.Navigator == GoToAsync) Guides.Navigator = null;
         Navigation.LocationChanged -= OnLocationChanged;
         if (_script is not null) await _script.DisposeAsync();
     }

@@ -6,6 +6,20 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Added
+
+- Guides with branches: `GuideStep.Choices` asks a question whose answers lead to different steps, `GuideStep.NextStepId` jumps to another step, and `Guide.End` ends the guide. `GuideService.ChooseAsync` gives an answer from code, and `GuideEventKind.ChoiceMade` reports it with `GuideEvent.Choice`. A guide that would go round without end is refused.
+- `GuideStep.OnBeforeShowAsync` and `OnAfterLeaveAsync` prepare the page for a step and put it back: open a drawer, switch a tab, load a record. The first one is canceled when the guide leaves the step. `GuideService.IsPreparing` says that a step is not ready yet, and `GuideService.Navigator` lets another UI go to the page of a step before its hook. An exception in a hook is logged and raised as `GuideEventKind.Failed` with `GuideEvent.Exception`; the guide goes on.
+- A step can point into an open modal dialog. The guide moves into the dialog that holds its target, and Escape closes the guide without closing the dialog.
+- `GuideProgress.Visited` keeps the path of the user in a guide with branches. A store that does not keep it still works.
+- `GuideUi.Choices` and the `choices` slot style the answers of a step.
+
+### Changed
+
+- **Breaking:** Back returns to the step the user really saw. A step left out by `SkipWhen` that becomes available later is no longer inserted before the current one, and `GuideService.Position`, `Count` and `CanGoBack` follow the path of the user in place of the order of the list.
+- The browser module no longer runs on each frame while a step is shown. It listens to scrolls, sizes, transitions and changes of the page, and follows a target that moves with an `IntersectionObserver`.
+- A step whose target is behind the dialog of the step before it waits until the dialog closes.
+
 ## [0.1.0-preview.4]
 
 The first release. It has the version of the other Klyroo packages, and works with Klyroo.UI 0.1.0-preview.4.

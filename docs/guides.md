@@ -6,10 +6,12 @@ Recipes for the tasks that come after [Getting started](getting-started.md). Eac
 - [Start a guide from a button](#start-a-guide-from-a-button)
 - [Guide the user across pages](#guide-the-user-across-pages)
 - [Wait for the user to do something](#wait-for-the-user-to-do-something)
+- [Ask the user where to go](#ask-the-user-where-to-go)
 - [Show a getting started checklist](#show-a-getting-started-checklist)
 - [Leave out a step or a guide](#leave-out-a-step-or-a-guide)
 - [Show a guide again after a change](#show-a-guide-again-after-a-change)
 - [Prepare the page for a step](#prepare-the-page-for-a-step)
+- [Point into a dialog](#point-into-a-dialog)
 - [Keep the progress with the account](#keep-the-progress-with-the-account)
 - [Send events to your analytics](#send-events-to-your-analytics)
 - [Add a picture to a step](#add-a-picture-to-a-step)
@@ -92,6 +94,42 @@ private async Task SaveAsync()
 
 In both cases the user can use the target while the step is shown, and the rest of the page stays dark. To let the user try the target of a step that has a Next button, set `Interactive = true`.
 
+## Ask the user where to go
+
+A step can ask a question. Each answer is a button, and leads to a step:
+
+```csharp
+new Guide("contacts")
+{
+    Title = "Bring your contacts",
+    Steps =
+    [
+        new("source")
+        {
+            Title = "Where are your contacts?",
+            Choices =
+            [
+                new("file") { Label = "In a spreadsheet", NextStepId = "upload" },
+                new("crm") { Label = "In another tool", NextStepId = "connect" },
+                new("none") { Label = "I start from nothing", NextStepId = Guide.End },
+            ],
+        },
+        new("connect") { Title = "Choose the tool", Target = "connectors", NextStepId = "review" },
+        new("upload") { Title = "Drop the file here", Target = "upload" },
+        new("review") { Title = "Check the list, and import", Target = "contact-list" },
+    ],
+}
+```
+
+- A choice without `NextStepId` goes to the next step of the list, and `Guide.End` completes the guide.
+- `NextStepId` on a step does the same for its Next button. Here `connect` jumps over `upload`.
+- Back returns to the step the user really saw, whatever the order of the list.
+- The counter follows the path of the user: it says "of 3" here, since nobody sees both `connect` and `upload`.
+
+A guide that could turn forever, or that names a step it does not have, is refused when you add it. A choice can still go back to an earlier step, since it is the user who asks for it.
+
+`GuideEventKind.ChoiceMade` tells your analytics which answer was given, in `GuideEvent.Choice`. From your own code, `await Guides.ChooseAsync("file")` gives the answer.
+
 ## Show a getting started checklist
 
 ```razor
@@ -135,31 +173,93 @@ Progress stored for version 1 then counts as not started. Leave the version alon
 
 ## Prepare the page for a step
 
-When the target is in something closed, such as a menu or a tab, open it as the step comes. `Occurred` is raised before the provider looks for the target:
+When the target is in something closed, such as a drawer, a tab or a dialog, open it as the step comes. `OnBeforeShowAsync` runs before the guide looks for the target, and `OnAfterLeaveAsync` once the guide has left the step, by any way: Next, Back, a choice, Escape, or a user who changes page.
 
-```razor
-@implements IDisposable
-@inject GuideService Guides
+The guides are shared by all users, so a hook reaches the page through a scoped service of yours:
 
-@code {
-    private bool _menuOpen;
+```csharp
+public sealed class PageState
+{
+    public bool FiltersOpen { get; private set; }
 
-    protected override void OnInitialized() => Guides.Occurred += OnGuide;
+    public event Action? Changed;
 
-    private void OnGuide(GuideEvent e)
+    public void ShowFilters(bool open)
     {
-        if (e is { Kind: GuideEventKind.StepShown, Step.Id: "archive" })
-        {
-            _menuOpen = true;
-            InvokeAsync(StateHasChanged);
-        }
+        FiltersOpen = open;
+        Changed?.Invoke();
     }
-
-    public void Dispose() => Guides.Occurred -= OnGuide;
 }
 ```
 
-A step waits five seconds for its target. For a page that takes longer to load its data, change it for the app: `AddKlyrooGuides(g => g.TargetTimeout = TimeSpan.FromSeconds(15))`.
+```csharp
+builder.Services.AddScoped<PageState>();
+builder.Services.AddKlyrooGuides(g => g.Add(new Guide("filters")
+{
+    Title = "Find a customer",
+    Steps =
+    [
+        new("country")
+        {
+            Title = "Choose a country",
+            Target = "country",
+            Route = "customers",
+            OnBeforeShowAsync = (context, cancellationToken) => ShowFilters(context, true),
+            OnAfterLeaveAsync = context => ShowFilters(context, false),
+        },
+    ],
+}));
+
+static Task ShowFilters(GuideStepContext context, bool open)
+{
+    context.Services!.GetRequiredService<PageState>().ShowFilters(open);
+    return Task.CompletedTask;
+}
+```
+
+The page listens to the service:
+
+```razor
+@implements IDisposable
+@inject PageState State
+
+<KlyDrawer Title="Filters" Open="State.FiltersOpen" OpenChanged="State.ShowFilters">
+    <Body><KlyInput data-guide="country" Placeholder="Country" /></Body>
+</KlyDrawer>
+
+@code {
+    protected override void OnInitialized() => State.Changed += OnChanged;
+
+    private void OnChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose() => State.Changed -= OnChanged;
+}
+```
+
+What to expect from a hook:
+
+- **It can take time.** The page stays dark, without a card, until its task ends. The five seconds a step waits for its target start after it. For a page that takes longer to load its data, change them for the app: `AddKlyrooGuides(g => g.TargetTimeout = TimeSpan.FromSeconds(15))`.
+- **It can be canceled.** The token is canceled when the guide leaves the step before the task ends. Pass it on to what you wait for. The next step waits until the hook has stopped, so two hooks never run at once.
+- **It can fail.** The step shows anyway, or is left out when its target is not there. The exception is in the log and in `GuideEventKind.Failed`. It never reaches the code that moved the guide.
+- **The second hook runs whenever the first one started**, even when the first one failed or was canceled. It is the place to close what the first one opened.
+
+In a component, a guide you start with `StartAsync(guide)` can use the fields of the component in its hooks.
+
+## Point into a dialog
+
+The guide follows its target into a modal dialog: a `<dialog>` opened with `showModal()`, a `KlyModal` or a `KlyDrawer`. There is nothing to set. Open the dialog with [a hook](#prepare-the-page-for-a-step), or let the user open it:
+
+```csharp
+Steps =
+[
+    new("open") { Title = "Add a customer", Target = "new-customer", Advance = GuideAdvance.TargetClick },
+    new("name") { Title = "Start with the name", Target = "customer-name", Interactive = true },
+    new("save") { Title = "Then save", Target = "customer-save", Advance = GuideAdvance.App },
+    new("list") { Title = "Here it is", Target = "customer-list" },
+]
+```
+
+A step without a target stays above the dialog of the step before it. A step whose target is behind the dialog, such as `list`, waits until the dialog closes. Escape closes the guide and leaves the dialog open.
 
 ## Keep the progress with the account
 
@@ -178,7 +278,7 @@ public sealed class DatabaseGuideProgressStore(IDbContextFactory<AppDb> database
         var user = await UserIdAsync();
         await using var db = await databases.CreateDbContextAsync(cancellationToken);
         var rows = await db.GuideProgress.Where(r => r.UserId == user).ToListAsync(cancellationToken);
-        return [.. rows.Select(r => new GuideProgress(r.GuideId, r.Version, r.Status, r.StepId, r.UpdatedAt))];
+        return [.. rows.Select(r => new GuideProgress(r.GuideId, r.Version, r.Status, r.StepId, r.UpdatedAt) { Visited = r.Visited })];
     }
 
     public async Task SaveAsync(GuideProgress progress, CancellationToken cancellationToken = default)
@@ -188,6 +288,7 @@ public sealed class DatabaseGuideProgressStore(IDbContextFactory<AppDb> database
         var row = await db.GuideProgress.FindAsync([user, progress.GuideId], cancellationToken);
         if (row is null) db.GuideProgress.Add(row = new GuideProgressRow { UserId = user, GuideId = progress.GuideId });
         (row.Version, row.Status, row.StepId, row.UpdatedAt) = (progress.Version, progress.Status, progress.StepId, progress.UpdatedAt);
+        row.Visited = progress.Visited?.ToList();
         await db.SaveChangesAsync(cancellationToken);
     }
 
@@ -204,7 +305,7 @@ public sealed class DatabaseGuideProgressStore(IDbContextFactory<AppDb> database
 }
 ```
 
-`GuideProgressRow` is an entity of yours, with the user and the guide as its key. The user comes from the server, never from the browser: in a WebAssembly app, the store calls an endpoint of yours that reads the user from the request.
+`GuideProgressRow` is an entity of yours, with the user and the guide as its key. `Visited` is a `List<string>?`: the steps before the current one, for Back in a guide with [choices](#ask-the-user-where-to-go). A store that does not keep it still works: Back then follows the shortest path to the step. The user comes from the server, never from the browser: in a WebAssembly app, the store calls an endpoint of yours that reads the user from the request.
 
 When a store fails, the guide goes on and the error is written to the log. To keep the progress as text in one column, use `GuideProgress.Serialize` and `GuideProgress.Deserialize`.
 
@@ -215,7 +316,7 @@ Guides.Occurred += e =>
     logger.LogInformation("Guide {Guide}: {What} at {Step}", e.Guide.Id, e.Kind, e.Step?.Id);
 ```
 
-Subscribe in a component that lives as long as the page, such as an interactive component of the layout, and unsubscribe when it goes. `Dismissed` with its step says where people give up, and `TargetMissing` that a step points at something that is not there.
+Subscribe in a component that lives as long as the page, such as an interactive component of the layout, and unsubscribe when it goes. `Dismissed` with its step says where people give up, `TargetMissing` that a step points at something that is not there, and `Failed` that a hook threw, with its `Exception`.
 
 ## Add a picture to a step
 
@@ -256,7 +357,7 @@ builder.Services.AddKlyrooGuides(g =>
 });
 ```
 
-For one instance, `Ui="@(new GuideUi { Card = "w-96" })"` or `GuideChecklistUi`. The slots of a guide are `root`, `mask`, `highlight`, `card`, `header`, `progress`, `close`, `title`, `text`, `body` and `footer`. Your app has to compile the classes you add: `klyroo-guides.css` only has the ones the library uses.
+For one instance, `Ui="@(new GuideUi { Card = "w-96" })"` or `GuideChecklistUi`. The slots of a guide are `root`, `mask`, `highlight`, `card`, `header`, `progress`, `close`, `title`, `text`, `body`, `choices` and `footer`. Your app has to compile the classes you add: `klyroo-guides.css` only has the ones the library uses.
 
 `Dismissible="false"` on the provider removes the close button and Escape. Keep it for a guide the user has to finish, such as a safety instruction.
 

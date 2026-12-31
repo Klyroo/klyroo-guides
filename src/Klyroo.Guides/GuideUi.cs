@@ -25,6 +25,8 @@ public sealed record GuideUi : IKlySlotOverrides
     public string? Text { get; init; }
     /// <summary>Classes merged into the <c>body</c> slot of <see cref="KlyGuideProvider"/>, after the theme and the app configuration.</summary>
     public string? Body { get; init; }
+    /// <summary>Classes merged into the <c>choices</c> slot of <see cref="KlyGuideProvider"/>, after the theme and the app configuration.</summary>
+    public string? Choices { get; init; }
     /// <summary>Classes merged into the <c>footer</c> slot of <see cref="KlyGuideProvider"/>, after the theme and the app configuration.</summary>
     public string? Footer { get; init; }
 
@@ -40,6 +42,7 @@ public sealed record GuideUi : IKlySlotOverrides
         "title" => Title,
         "text" => Text,
         "body" => Body,
+        "choices" => Choices,
         "footer" => Footer,
         _ => null,
     };

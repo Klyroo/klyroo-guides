@@ -7,17 +7,27 @@ namespace Klyroo.Guides;
 /// <remarks>
 /// The service does not depend on Blazor, so another UI can draw the steps and a test can run a guide without a renderer. One guide runs at a
 /// time. It is not thread safe: call it from the thread that owns the UI. A method that changes the step raises <see cref="Changed"/> at once and
-/// returns a task that ends when the progress is stored, or fails with the exception of the store.
+/// returns a task that ends when the hooks of the steps have run and the progress is stored, or fails with the exception of the store. Called from
+/// inside a hook, it does not wait for the hooks.
 /// </remarks>
 public sealed class GuideService
 {
     private readonly GuideCatalog _catalog;
     private readonly IGuideProgressStore _store;
     private readonly TimeProvider _time;
+    private readonly IServiceProvider? _services;
     private readonly Dictionary<string, GuideProgress> _progress = new(StringComparer.Ordinal);
     private Task? _loading;
     private Task _writes = Task.CompletedTask;
     private int _index = -1;
+
+    // The steps the user saw before the current one, in order: where Back goes.
+    private readonly List<int> _visited = [];
+
+    // The current step from the moment the guide goes to it, and the hooks of the steps, which run one after the other.
+    private Turn? _turn;
+    private Task _hooks = Task.CompletedTask;
+    private readonly AsyncLocal<bool> _inHook = new();
 
     // The direction of the last move and the step it left, for a step whose target turns out to be missing.
     private bool _backwards;
@@ -33,18 +43,29 @@ public sealed class GuideService
     /// <param name="store">Where the progress of this user is kept.</param>
     /// <param name="time">The clock that dates the progress; the clock of the system when <see langword="null"/>.</param>
     public GuideService(GuideCatalog catalog, IGuideProgressStore store, TimeProvider? time = null)
+        : this(catalog, store, time, null)
+    {
+    }
+
+    /// <summary>Creates the service of one user, and gives the services of this user to the hooks of the steps.</summary>
+    /// <param name="catalog">The guides of the app.</param>
+    /// <param name="store">Where the progress of this user is kept.</param>
+    /// <param name="time">The clock that dates the progress; the clock of the system when <see langword="null"/>.</param>
+    /// <param name="services">The services of this user, see <see cref="GuideStepContext.Services"/>.</param>
+    public GuideService(GuideCatalog catalog, IGuideProgressStore store, TimeProvider? time, IServiceProvider? services)
     {
         ArgumentNullException.ThrowIfNull(catalog);
         ArgumentNullException.ThrowIfNull(store);
         _catalog = catalog;
         _store = store;
         _time = time ?? TimeProvider.System;
+        _services = services;
     }
 
     /// <summary>Raised when the current step or the progress of a guide changes.</summary>
     public event Action? Changed;
 
-    /// <summary>Raised for each thing that happens in a guide: send it to your analytics, or prepare the page when a step comes (open the menu that holds its target).</summary>
+    /// <summary>Raised for each thing that happens in a guide, to send it to your analytics. To prepare the page for a step, see <see cref="GuideStep.OnBeforeShowAsync"/>.</summary>
     public event Action<GuideEvent>? Occurred;
 
     /// <summary>The guides of the app that are available to this user, in the order they were added.</summary>
@@ -56,17 +77,43 @@ public sealed class GuideService
     /// <summary>The step to show, or <see langword="null"/> when no guide runs.</summary>
     public GuideStep? Step => _index < 0 ? null : Current?.Steps[_index];
 
-    /// <summary>The position of the current step, from 1, among the steps this user sees. 0 when no guide runs.</summary>
-    public int Position => Current is null ? 0 : 1 + Current.Steps.Take(_index).Count(s => !Skips(s));
+    /// <summary>
+    /// Whether the current step is not ready to be shown: the guide is on its way to the page of the step, or one of the hooks of the steps runs. A UI hides
+    /// the step before it, and shows this one when <see cref="Changed"/> says that the value is <see langword="false"/> again.
+    /// </summary>
+    public bool IsPreparing { get; private set; }
 
-    /// <summary>The number of steps this user sees in the current guide. 0 when no guide runs.</summary>
-    public int Count => Current is null ? 0 : Current.Steps.Where((s, i) => i == _index || !Skips(s)).Count();
+    /// <summary>
+    /// Goes to the page of a step. The UI that shows the guides sets it (<c>KlyGuideProvider</c> does): it receives the <see cref="GuideStep.Route"/> of each
+    /// step that has one, once the progress is on its way to the store and before <see cref="GuideStep.OnBeforeShowAsync"/>, and returns when the page is
+    /// there. It does nothing when the user is already on the page. Without it, a UI reads the route of <see cref="Step"/> itself.
+    /// </summary>
+    public Func<string, CancellationToken, Task>? Navigator { get; set; }
 
-    /// <summary>Whether there is a step before the current one.</summary>
-    public bool CanGoBack => Current is { } guide && Find(guide, _index - 1, backwards: true) >= 0;
+    /// <summary>The position of the current step on the path of the user, from 1. 0 when no guide runs.</summary>
+    public int Position => Current is { } guide ? 1 + _visited.Count(i => !Skips(guide.Steps[i])) : 0;
 
-    /// <summary>Whether the current step is the last one this user sees.</summary>
-    public bool IsLastStep => Current is { } guide && Find(guide, _index + 1, backwards: false) < 0;
+    /// <summary>
+    /// The number of steps on the path of the user: the ones already seen, the current one, and the ones that follow when the user chooses nothing. It can
+    /// change after a choice (<see cref="GuideStep.Choices"/>). 0 when no guide runs.
+    /// </summary>
+    public int Count
+    {
+        get
+        {
+            if (Current is not { } guide) return 0;
+            var count = Position;
+            for (var i = Next(guide, _index); i >= 0; i = Next(guide, i)) count++;
+            return count;
+        }
+    }
+
+    /// <summary>Whether the user saw a step before the current one.</summary>
+    public bool CanGoBack => Current is { } guide && _visited.Exists(i => !Skips(guide.Steps[i]));
+
+    /// <summary>Whether nothing follows the current step, whatever the user chooses.</summary>
+    public bool IsLastStep => Current is { } guide && Step is { } step
+        && (step.Choices.Count == 0 ? Next(guide, _index) < 0 : step.Choices.All(c => Next(guide, _index, c) < 0));
 
     /// <summary>Whether the stored progress was read. Before that, every guide looks not started.</summary>
     public bool IsLoaded { get; private set; }
@@ -133,18 +180,25 @@ public sealed class GuideService
 
         var resuming = resume && StatusOf(guide) == GuideStatus.InProgress;
         var from = resuming ? ReachedIndex(guide) : 0;
-        var index = Find(guide, from, backwards: false);
-        // The end of the guide left with SkipWhen since the last visit: show the last step there is rather than nothing.
-        if (index < 0) index = Find(guide, from, backwards: true);
+        var path = resuming ? PathTo(guide, from) : [];
+        var index = from;
+        if (Skips(guide.Steps[from]))
+        {
+            index = Next(guide, from);
+            // The end of the guide left with SkipWhen since the last visit: show the last step there is rather than nothing.
+            if (index < 0) index = TakeLast(guide, path);
+            else if (resuming) path.Add(from);
+        }
         if (index < 0) return false;
 
-        Clear();
+        var left = Clear();
+        _visited.AddRange(path);
         _before = ProgressOf(guide.Id);
         _seen = false;
         _resumed = resuming;
         Current = guide;
         Raise(GuideEventKind.Started, guide, null);
-        await MoveToAsync(index, backwards: false, cameFrom: -1);
+        await MoveToAsync(index, backwards: false, cameFrom: -1, left);
         return true;
     }
 
@@ -161,37 +215,44 @@ public sealed class GuideService
         if (Current is not null) return false;
         foreach (var guide in Guides)
         {
-            if (StatusOf(guide) == GuideStatus.InProgress && IsOn(route, RouteOf(guide, ReachedIndex(guide))))
-            {
-                return await StartAsync(guide, resume: true);
-            }
+            if (StatusOf(guide) != GuideStatus.InProgress) continue;
+            var reached = ReachedIndex(guide);
+            if (IsOn(route, RouteOf(guide, reached, PathTo(guide, reached)))) return await StartAsync(guide, resume: true);
         }
         foreach (var guide in Guides)
         {
             if (!guide.AutoStart || StatusOf(guide) != GuideStatus.NotStarted) continue;
-            var first = Find(guide, 0, backwards: false);
-            if (first >= 0 && IsOn(route, RouteOf(guide, first))) return await StartAsync(guide);
+            var first = Skips(guide.Steps[0]) ? Next(guide, 0) : 0;
+            if (first >= 0 && IsOn(route, RouteOf(guide, first, guide.PathTo(first)))) return await StartAsync(guide);
         }
         return false;
     }
 
-    /// <summary>Goes to the next step, or completes the guide on the last one. Does nothing when no guide runs.</summary>
-    public Task NextAsync()
+    /// <summary>
+    /// Goes to the next step, or completes the guide on the last one. On a step with <see cref="GuideStep.Choices"/> it goes where the step leads without a
+    /// choice. Does nothing when no guide runs.
+    /// </summary>
+    public Task NextAsync() => Current is { } guide ? GoOnAsync(guide, Next(guide, _index)) : Task.CompletedTask;
+
+    /// <summary>Goes where a choice of the current step leads, or completes the guide when it leads to <see cref="Guide.End"/>.</summary>
+    /// <param name="choiceId">The name of the choice.</param>
+    /// <returns><see langword="false"/> when no guide runs or the current step has no such choice.</returns>
+    public async Task<bool> ChooseAsync(string choiceId)
     {
-        if (Current is not { } guide) return Task.CompletedTask;
-        _seen = true;
-        var next = Find(guide, _index + 1, backwards: false);
-        return next < 0 ? EndAsync(guide, GuideStatus.Completed) : MoveToAsync(next, backwards: false, cameFrom: _index);
+        ArgumentNullException.ThrowIfNull(choiceId);
+        if (Current is not { } guide || Step is not { } step || step.Choices.FirstOrDefault(c => c.Id == choiceId) is not { } choice) return false;
+        Occurred?.Invoke(new GuideEvent(GuideEventKind.ChoiceMade, guide, step) { Choice = choice });
+        // The handler of the event can have ended the guide or moved it.
+        if (ReferenceEquals(Step, step)) await GoOnAsync(guide, Next(guide, _index, choice));
+        return true;
     }
 
-    /// <summary>Goes back to the previous step. Does nothing on the first one.</summary>
+    /// <summary>Goes back to the step the user saw before this one. Does nothing when there is none.</summary>
     public Task BackAsync()
     {
-        if (Current is not { } guide) return Task.CompletedTask;
-        var previous = Find(guide, _index - 1, backwards: true);
-        if (previous < 0) return Task.CompletedTask;
+        if (Current is not { } guide || !CanGoBack) return Task.CompletedTask;
         _seen = true;
-        return MoveToAsync(previous, backwards: true, cameFrom: _index);
+        return MoveToAsync(TakeLast(guide, _visited), backwards: true, cameFrom: _index);
     }
 
     /// <summary>
@@ -213,12 +274,16 @@ public sealed class GuideService
     /// <summary>Closes the guide because the user does not want it: it does not start or resume by itself again. Does nothing when no guide runs.</summary>
     public Task DismissAsync() => Current is { } guide ? EndAsync(guide, GuideStatus.Dismissed) : Task.CompletedTask;
 
-    /// <summary>Hides the guide and keeps it in progress: <see cref="OpenForPageAsync"/> or a start with <c>resume</c> continues it. Does nothing when no guide runs.</summary>
+    /// <summary>
+    /// Hides the guide and keeps it in progress: <see cref="OpenForPageAsync"/> or a start with <c>resume</c> continues it. It does not wait for the
+    /// <see cref="GuideStep.OnAfterLeaveAsync"/> of the step. Does nothing when no guide runs.
+    /// </summary>
     public void Pause()
     {
         if (Current is null) return;
-        Clear();
+        var left = Clear();
         Changed?.Invoke();
+        _ = LeaveAsync(left);
     }
 
     /// <summary>Forgets the progress of a guide, so that it counts as not started. A guide that runs is closed first.</summary>
@@ -226,11 +291,11 @@ public sealed class GuideService
     public async Task ResetAsync(string guideId)
     {
         ArgumentNullException.ThrowIfNull(guideId);
-        if (Current?.Id == guideId) Clear();
+        var left = Current?.Id == guideId ? LeaveAsync(Clear()) : Task.CompletedTask;
         await LoadAsync();
         _progress.Remove(guideId);
         Changed?.Invoke();
-        await WriteAsync(() => _store.RemoveAsync(guideId));
+        await WhenDone(left, WriteAsync(() => _store.RemoveAsync(guideId)));
     }
 
     /// <summary>
@@ -242,7 +307,7 @@ public sealed class GuideService
     public Task ReportMissingTargetAsync(string stepId)
     {
         ArgumentNullException.ThrowIfNull(stepId);
-        if (Current is not { } guide || Step is not { } step || step.Id != stepId) return Task.CompletedTask;
+        if (Current is not { } guide || Step is not { } step || step.Id != stepId || IsPreparing) return Task.CompletedTask;
         Raise(GuideEventKind.TargetMissing, guide, step);
         // The handler of the event can have ended the guide or moved it.
         if (!ReferenceEquals(Step, step)) return Task.CompletedTask;
@@ -252,10 +317,14 @@ public sealed class GuideService
             return Task.CompletedTask;
         }
 
-        var next = Find(guide, _backwards ? _index - 1 : _index + 1, _backwards);
-        if (next >= 0) return MoveToAsync(next, _backwards, _cameFrom);
-        // Nothing before: back to the step the user pressed Back on.
-        if (_backwards && _cameFrom >= 0) return MoveToAsync(_cameFrom, backwards: false, cameFrom: -1);
+        if (_backwards)
+        {
+            var previous = TakeLast(guide, _visited);
+            // Nothing before: back to the step the user pressed Back on.
+            return previous >= 0 ? MoveToAsync(previous, backwards: true, _cameFrom) : MoveToAsync(_cameFrom, backwards: false, cameFrom: -1);
+        }
+        var next = Next(guide, _index);
+        if (next >= 0) return MoveToAsync(next, backwards: false, cameFrom: -1);
         return _seen ? EndAsync(guide, GuideStatus.Completed) : AbandonAsync(guide);
     }
 
@@ -271,49 +340,159 @@ public sealed class GuideService
     internal async Task WhenStoredAsync() =>
         await _writes.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing | ConfigureAwaitOptions.ContinueOnCapturedContext);
 
-    private Task MoveToAsync(int index, bool backwards, int cameFrom)
+    private Task GoOnAsync(Guide guide, int next)
+    {
+        _seen = true;
+        if (next < 0) return EndAsync(guide, GuideStatus.Completed);
+        // A step the app ended before it was ready was never on the screen: Back does not return to it.
+        if (!IsPreparing) _visited.Add(_index);
+        return MoveToAsync(next, backwards: false, cameFrom: -1);
+    }
+
+    private Task MoveToAsync(int index, bool backwards, int cameFrom, Turn? left = null)
     {
         var guide = Current!;
         var first = _index < 0;
+        left ??= _turn;
         _index = index;
         _backwards = backwards;
         _cameFrom = cameFrom;
         if (!first) _resumed = false;
         var step = guide.Steps[index];
-        var stored = StoreAsync(new GuideProgress(guide.Id, guide.Version, GuideStatus.InProgress, step.Id, _time.GetUtcNow()));
-        Raise(GuideEventKind.StepShown, guide, step);
-        Changed?.Invoke();
-        return stored;
+        var stored = StoreAsync(new GuideProgress(guide.Id, guide.Version, GuideStatus.InProgress, step.Id, _time.GetUtcNow())
+        {
+            Visited = guide.IsBranching ? [.. _visited.Select(i => guide.Steps[i].Id)] : null,
+        });
+
+        var turn = _turn = new Turn(guide, step);
+        IsPreparing = true;
+        _ = LeaveAsync(left);
+        var shown = ShowAsync(turn);
+        // Nothing to wait for: the step is there already, and ShowAsync said so.
+        if (IsPreparing && ReferenceEquals(_turn, turn)) Changed?.Invoke();
+        return WhenDone(shown, stored);
     }
 
     private Task EndAsync(Guide guide, GuideStatus status)
     {
         var step = Step;
-        Clear();
+        var left = Clear();
         var stored = StoreAsync(new GuideProgress(guide.Id, guide.Version, status, status == GuideStatus.Completed ? null : step?.Id, _time.GetUtcNow()));
         Raise(status == GuideStatus.Completed ? GuideEventKind.Completed : GuideEventKind.Dismissed, guide, step);
         Changed?.Invoke();
-        return stored;
+        return WhenDone(LeaveAsync(left), stored);
     }
 
     // No step could be shown: the user saw nothing, so the progress goes back to what it was.
     private Task AbandonAsync(Guide guide)
     {
         var before = _before;
-        Clear();
+        var left = Clear();
         if (before is null) _progress.Remove(guide.Id);
         else _progress[guide.Id] = before;
         Changed?.Invoke();
-        return WriteAsync(() => before is null ? _store.RemoveAsync(guide.Id) : _store.SaveAsync(before));
+        return WhenDone(LeaveAsync(left), WriteAsync(() => before is null ? _store.RemoveAsync(guide.Id) : _store.SaveAsync(before)));
     }
 
-    private void Clear()
+    /// <summary>The time a step is the current one, from the moment the guide goes to it.</summary>
+    private sealed class Turn(Guide guide, GuideStep step)
     {
+        public Guide Guide => guide;
+        public GuideStep Step => step;
+
+        /// <summary>Canceled when the guide leaves the step.</summary>
+        public CancellationTokenSource Left { get; } = new();
+
+        /// <summary>The first hook had its chance to run, so the second one has to.</summary>
+        public bool Entered { get; set; }
+    }
+
+    // Shows the step once its page is ready, unless the guide left it in the meantime.
+    private async Task ShowAsync(Turn turn)
+    {
+        await AfterHooksAsync(() => PrepareAsync(turn));
+        if (turn.Left.IsCancellationRequested) return;
+        IsPreparing = false;
+        Raise(GuideEventKind.StepShown, turn.Guide, turn.Step);
+        Changed?.Invoke();
+    }
+
+    private async Task PrepareAsync(Turn turn)
+    {
+        var (step, left) = (turn.Step, turn.Left.Token);
+        if (left.IsCancellationRequested) return;
+        if (step.Route is { } route && Navigator is { } goTo) await RunAsync(turn, () => goTo(route, left), left);
+        if (left.IsCancellationRequested) return;
+        turn.Entered = true;
+        if (step.OnBeforeShowAsync is { } prepare) await RunAsync(turn, () => prepare(ContextOf(turn), left), left);
+    }
+
+    // Called once the state of the service says what comes next, since the hook of the app can read it, or move the guide.
+    private Task LeaveAsync(Turn? turn)
+    {
+        if (turn is null) return Task.CompletedTask;
+        turn.Left.Cancel();
+        if (turn.Step.OnAfterLeaveAsync is not { } restore) return Task.CompletedTask;
+        return AfterHooksAsync(() => turn.Entered ? RunAsync(turn, () => restore(ContextOf(turn)), CancellationToken.None) : Task.CompletedTask);
+    }
+
+    private GuideStepContext ContextOf(Turn turn) => new(this, turn.Guide, turn.Step, _services);
+
+    // The code of the app. What it throws is said and goes no further: the call that moved the guide can be in the middle of saving a form.
+    private async Task RunAsync(Turn turn, Func<Task> run, CancellationToken cancellation)
+    {
+        _inHook.Value = true;
+        try
+        {
+            await run();
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        {
+            // The hook stopped because the guide left the step.
+        }
+        catch (Exception e)
+        {
+            Occurred?.Invoke(new GuideEvent(GuideEventKind.Failed, turn.Guide, turn.Step) { Exception = e });
+        }
+    }
+
+    // One at a time, in order: a drawer that still opens must not be closed first.
+    private async Task AfterHooksAsync(Func<Task> work)
+    {
+        var previous = _hooks;
+        var done = new TaskCompletionSource();
+        _hooks = done.Task;
+        await previous;
+        try
+        {
+            await work();
+        }
+        finally
+        {
+            done.SetResult();
+        }
+    }
+
+    // A hook that moves the guide would wait for itself: it gets the storage only.
+    private async Task WhenDone(Task hooks, Task stored)
+    {
+        if (!_inHook.Value) await hooks;
+        await stored;
+    }
+
+    // Returns the step that was left, for LeaveAsync.
+    private Turn? Clear()
+    {
+        var left = _turn;
+        _turn = null;
+        IsPreparing = false;
+        _visited.Clear();
         Current = null;
         _index = -1;
         _cameFrom = -1;
         _resumed = false;
         _before = null;
+        return left;
     }
 
     private Task StoreAsync(GuideProgress progress)
@@ -339,11 +518,22 @@ public sealed class GuideService
 
     private static bool Skips(GuideStep step) => step.SkipWhen?.Invoke() ?? false;
 
-    private static int Find(Guide guide, int from, bool backwards)
+    // The step after a step, or after a choice, without the ones left out for this user. -1 at the end.
+    private static int Next(Guide guide, int index, GuideChoice? choice = null)
     {
-        for (var i = from; i >= 0 && i < guide.Steps.Count; i += backwards ? -1 : 1)
+        var next = guide.IndexAfter(index, choice);
+        while (next >= 0 && Skips(guide.Steps[next])) next = guide.IndexAfter(next);
+        return next;
+    }
+
+    // Takes the last step this user can see off a path. -1 when there is none.
+    private static int TakeLast(Guide guide, List<int> path)
+    {
+        while (path.Count > 0)
         {
-            if (!Skips(guide.Steps[i])) return i;
+            var last = path[^1];
+            path.RemoveAt(path.Count - 1);
+            if (!Skips(guide.Steps[last])) return last;
         }
         return -1;
     }
@@ -351,12 +541,17 @@ public sealed class GuideService
     // The step the user had reached; the first one when the guide no longer has it.
     private int ReachedIndex(Guide guide) => Math.Max(0, guide.IndexOf(ProgressOf(guide.Id)?.StepId));
 
+    // The steps before the one the user had reached. A store can have lost them, and a new version of the guide can have dropped some.
+    private List<int> PathTo(Guide guide, int reached) =>
+        ProgressOf(guide.Id)?.Visited is { } visited ? [.. visited.Select(guide.IndexOf).Where(i => i >= 0)] : guide.PathTo(reached);
+
     // A step without a route is on the page of the step before it.
-    private static string? RouteOf(Guide guide, int index)
+    private static string? RouteOf(Guide guide, int index, List<int> path)
     {
-        for (var i = index; i >= 0; i--)
+        if (guide.Steps[index].Route is { } own) return own;
+        for (var i = path.Count - 1; i >= 0; i--)
         {
-            if (guide.Steps[i].Route is { } route) return route;
+            if (guide.Steps[path[i]].Route is { } route) return route;
         }
         return null;
     }

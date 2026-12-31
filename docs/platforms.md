@@ -79,7 +79,7 @@ dotnet publish examples/GuidesCoreExample -c Release -r linux-x64 -p:PublishAot=
 
 ## Known limitations
 
-- **A step cannot point into a modal dialog.** The browser makes everything outside an open modal unavailable, the card of the guide included. The guide hides while a modal is open and comes back after. Put the step on the button that opens the dialog, and the next one after it closes.
+- **A modal dialog that does not hold the target hides the guide.** The browser makes everything outside an open modal unavailable, the card included. The guide comes back when the dialog closes. A target inside the dialog works, see [Point into a dialog](guides.md#point-into-a-dialog).
 - **A step points at one element.** To light a group, put `data-guide` on the element around it.
 - **A target inside an `iframe` is not found.** Put the attribute on the `iframe`.
 - **Automatic starts need the catalog.** A guide built in a component is started by that component.
