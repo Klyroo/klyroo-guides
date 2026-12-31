@@ -9,8 +9,10 @@ namespace Klyroo.Guides;
 /// <see cref="KlyrooOptions"/> (<see cref="KlyrooOptions.Extension{T}"/>). Configure it with <c>services.AddKlyrooGuides(g =&gt; ...)</c>, in code
 /// shared by the server and the WebAssembly client.
 /// </summary>
-public sealed class KlyrooGuidesOptions
+public sealed class KlyrooGuidesOptions : Klyroo.UI.Theming.IKlyThemeExtension
 {
+    IEnumerable<Klyroo.UI.Theming.ComponentTheme> Klyroo.UI.Theming.IKlyThemeExtension.AllThemes => [Guide, Checklist];
+
     /// <summary>Creates the options with no guide and the built-in texts of <see cref="GuidesLocales"/>.</summary>
     public KlyrooGuidesOptions() { }
 

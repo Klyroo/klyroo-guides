@@ -3,7 +3,7 @@ using Klyroo.UI.Theming;
 namespace Klyroo.Guides;
 
 /// <summary>Per-instance class overrides of <see cref="KlyGuideProvider"/> slots.</summary>
-public sealed record GuideUi : ISlotOverrides
+public sealed record GuideUi : IKlySlotOverrides
 {
     /// <summary>Classes merged into the <c>root</c> slot of <see cref="KlyGuideProvider"/>, after the theme and the app configuration.</summary>
     public string? Root { get; init; }
@@ -28,7 +28,7 @@ public sealed record GuideUi : ISlotOverrides
     /// <summary>Classes merged into the <c>footer</c> slot of <see cref="KlyGuideProvider"/>, after the theme and the app configuration.</summary>
     public string? Footer { get; init; }
 
-    string? ISlotOverrides.For(string slot) => slot switch
+    string? IKlySlotOverrides.For(string slot) => slot switch
     {
         "root" => Root,
         "mask" => Mask,

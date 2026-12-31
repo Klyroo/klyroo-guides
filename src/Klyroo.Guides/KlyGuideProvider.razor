@@ -24,7 +24,7 @@
                 }
                 @if (Dismissible)
                 {
-                    <KlyButton Variant="ButtonVariant.Ghost" Color="KlyColor.Neutral" Size="KlySize.Xs" Square="true" Class="@_slots["close"]" LeadingIcon="@CloseIcon"
+                    <KlyButton Variant="KlyButtonVariant.Ghost" Color="KlyColor.Neutral" Size="KlySize.Xs" Square="true" Class="@_slots["close"]" LeadingIcon="@CloseIcon"
                                aria-label="@Texts.Close" data-slot="guide-close" OnClick="@(() => ActAsync(Guides.DismissAsync))" />
                 }
             </div>
@@ -41,7 +41,7 @@
                 <div class="@_slots["footer"]" data-slot="guide-footer">
                     @if (Guides.CanGoBack)
                     {
-                        <KlyButton Variant="ButtonVariant.Ghost" Color="KlyColor.Neutral" Size="KlySize.Sm" Label="@Texts.Back" data-slot="guide-back" OnClick="@(() => ActAsync(Guides.BackAsync))" />
+                        <KlyButton Variant="KlyButtonVariant.Ghost" Color="KlyColor.Neutral" Size="KlySize.Sm" Label="@Texts.Back" data-slot="guide-back" OnClick="@(() => ActAsync(Guides.BackAsync))" />
                     }
                     @if (step.Advance == GuideAdvance.Button)
                     {
