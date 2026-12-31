@@ -70,7 +70,7 @@ public class KlyGuideChecklist : ContentView
     {
         if (!_following) return;
         var available = Service.Guides;
-        IReadOnlyList<Guide> guides = GuideIds is null ? available : [.. GuideIds.Select(id => available.FirstOrDefault(g => g.Id == id)).OfType<Guide>()];
+        IReadOnlyList<Guide> guides = GuideIds is null ? available : (Guide[])[.. GuideIds.Select(id => available.FirstOrDefault(g => g.Id == id)).OfType<Guide>()];
         var completed = guides.Count(g => Service.StatusOf(g) == GuideStatus.Completed);
         // Until the progress is read nobody knows whether the list is completed: showing it first would make it flash.
         IsVisible = guides.Count > 0 && !(HideWhenCompleted && (!Service.IsLoaded || completed == guides.Count));

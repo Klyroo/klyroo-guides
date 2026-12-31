@@ -51,7 +51,7 @@ internal sealed class GuideStage : Grid
     /// <summary>The page around the card was touched.</summary>
     public event Action? TappedAround;
 
-    public IReadOnlyList<BoxView> Blockers => [.. _blockers.Append(_cover).Where(b => b.IsVisible)];
+    public IReadOnlyList<BoxView> Blockers => (BoxView[])[.. _blockers.Append(_cover).Where(b => b.IsVisible)];
 
     /// <summary>Puts every part where the target is now.</summary>
     public void Arrange()
