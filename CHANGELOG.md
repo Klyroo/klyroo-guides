@@ -6,6 +6,10 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.1.0-preview.4]
+
+The first release. It has the version of the other Klyroo packages, and works with Klyroo.UI 0.1.0-preview.4.
+
 ### Added
 
 - `Klyroo.Guides.Core`: guides and steps as typed records (`Guide`, `GuideStep`), the runner `GuideService` with automatic starts, conditions, versions and resuming, and the `IGuideProgressStore` contract with source-generated JSON. No UI dependency, NativeAOT compatible.
