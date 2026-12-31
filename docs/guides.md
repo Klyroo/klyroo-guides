@@ -98,7 +98,7 @@ In both cases the user can use the target while the step is shown, and the rest 
 
 ## Ask the user where to go
 
-A step can ask a question. Each answer is a button, and leads to a step:
+A step can ask a question. Each answer is a `GuideChoice`: a button that leads to a step.
 
 ```csharp
 new Guide("contacts")

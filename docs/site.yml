@@ -45,6 +45,7 @@ nav:
     pages:
       - components/guide-provider
       - components/guide-checklist
+      - components/guide-beacons
 # END generated components navigation
   - group: Reference
     pages:
