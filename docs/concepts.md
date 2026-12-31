@@ -17,7 +17,7 @@ GuideService   the guide that runs    ─Changed─► KlyGuideProvider    mask,
 IGuideProgressStore                   ◄─────── BrowserGuideProgressStore   local storage
 ```
 
-The core decides which step is current and what the user has seen. It knows nothing of elements, pages or Blazor: a route is a string to compare, and a target is a name. The Blazor package draws the current step, goes to its page and tells the service what happened there. This is why a guide can be tested without a browser, and why another UI could draw it.
+The core decides which step is current and what the user has seen. It knows nothing of elements, pages or Blazor: a route is a string to compare, and a target is a name. It also holds the built-in texts, in twelve languages, for any UI to use. The Blazor package draws the current step, goes to its page and tells the service what happened there. This is why a guide can be tested without a browser, and why another UI could draw it.
 
 The guides are in a singleton, because they are the same for everyone. `GuideService` is scoped: one per circuit in Interactive Server, one per app in WebAssembly.
 

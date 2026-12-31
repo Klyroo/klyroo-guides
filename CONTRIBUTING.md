@@ -9,7 +9,7 @@ You do not need to write C# to make a difference here, and none of these needs p
 | Contribution | Where to start | Good to know |
 | :--- | :--- | :--- |
 | Fix a small, well-scoped problem | Issues labelled [good first issue](https://github.com/Klyroo/klyroo-guides/issues?q=is%3Aopen+label%3A%22good+first+issue%22) | Each one names the files involved and how to check the result. Comment on it to say you are taking it. |
-| Review a translation | `src/Klyroo.Guides/Localization` | Only `en` is listed in `GuidesLocales.ReviewedCodes`; the other sets are drafts. A native speaker's review of one `GuidesLocales.<Language>.cs` file, and adding its code to that list, is a complete pull request. |
+| Review a translation | `src/Klyroo.Guides.Core/Localization` | Only `en` is listed in `GuidesLocales.ReviewedCodes`; the other sets are drafts. A native speaker's review of one `GuidesLocales.<Language>.cs` file, and adding its code to that list, is a complete pull request. |
 | Improve the docs | `README.md` and `docs/` | Every page of [guides.klyroo.xyz](https://guides.klyroo.xyz/) links to its source with "Edit this page". A clearer sentence, a missing step or a fixed example all count. |
 | Add a test | `tests/Klyroo.Guides.Tests` (bUnit and xUnit) and `tests/js` (the browser module) | A test that pins down a behavior the docs promise but no test checks is always welcome. |
 | Help someone else | [Discord](https://klyroo.xyz/discord/), [Discussions](https://github.com/Klyroo/klyroo-guides/discussions) and open issues | Reproducing a reported bug, or answering a question you know the answer to, saves a maintainer time. |
@@ -60,7 +60,7 @@ flowchart LR
 | `src/Klyroo.Guides.Core/GuideProgress.cs`, `IGuideProgressStore.cs` | The progress of a user, its JSON, and the contract of a store. |
 | `src/Klyroo.Guides/KlyGuideProvider.razor`, `KlyGuideChecklist.razor`, `KlyGuideBeacons.razor` | The components. The provider also follows the pages of the app and answers the browser module. |
 | `src/Klyroo.Guides/Theming/GuidesThemes.cs`, `*Ui.cs`, `KlyrooGuidesOptions.cs` | The default classes of every slot, the `GuideUi`, `GuideChecklistUi` and `GuideBeaconUi` records for one instance, and the options `AddKlyrooGuides` configures. |
-| `src/Klyroo.Guides/GuidesTexts.cs`, `Localization` | Every built-in text, and one `GuidesTexts` set per locale in `GuidesLocales.<Language>.cs`, with the reviewed codes in `GuidesLocales.cs`. |
+| `src/Klyroo.Guides.Core/GuidesTexts.cs`, `Localization` | Every built-in text, and one `GuidesTexts` set per locale in `GuidesLocales.<Language>.cs`, with the reviewed codes in `GuidesLocales.cs`. |
 | `src/Klyroo.Guides/wwwroot` | `klyroo-guides.js` and `klyroo-guides.css` (see below). |
 | `build/build-css.sh` | Regenerates `klyroo-guides.css` from the sources with the Tailwind CLI (see [The stylesheet](#the-stylesheet-and-the-browser-module)). |
 | `tests/Klyroo.Guides.Tests` | bUnit tests of the components and xUnit tests of the core. |

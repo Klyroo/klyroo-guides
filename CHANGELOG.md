@@ -19,6 +19,7 @@ All notable changes to this project are documented in this file. The format is b
 ### Changed
 
 - **Breaking:** Back returns to the step the user really saw. A step left out by `SkipWhen` that becomes available later is no longer inserted before the current one, and `GuideService.Position`, `Count` and `CanGoBack` follow the path of the user in place of the order of the list.
+- `GuidesTexts` and `GuidesLocales` moved to `Klyroo.Guides.Core`, so that every UI over the core shares them. Their names are the same, and `Klyroo.Guides` forwards them: an app needs no change. `GuidesLocales.Resolve` gives the texts of a culture.
 - The browser module no longer runs on each frame while a step is shown. It listens to scrolls, sizes, transitions and changes of the page, and follows a target that moves with an `IntersectionObserver`.
 - A step whose target is behind the dialog of the step before it waits until the dialog closes.
 

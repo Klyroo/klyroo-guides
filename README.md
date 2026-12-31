@@ -55,7 +55,7 @@ A tour looks like a tooltip with a Next button. What makes it hard is everything
 
 | Package | Description |
 | :--- | :--- |
-| [`Klyroo.Guides.Core`](https://www.nuget.org/packages/Klyroo.Guides.Core) | `Guide`, `GuideStep`, `GuideService` and the `IGuideProgressStore` contract. No UI dependency, NativeAOT compatible. |
+| [`Klyroo.Guides.Core`](https://www.nuget.org/packages/Klyroo.Guides.Core) | `Guide`, `GuideStep`, `GuideBeacon`, `GuideService`, the `IGuideProgressStore` contract and the built-in texts. No UI dependency, NativeAOT compatible. |
 | [`Klyroo.Guides`](https://www.nuget.org/packages/Klyroo.Guides) | `KlyGuideProvider`, `KlyGuideChecklist` and `KlyGuideBeacons` for Blazor. Builds on [Klyroo.UI](https://github.com/klyroo/klyroo-ui) and includes the Core package. |
 
 ## Prerequisites
@@ -155,7 +155,7 @@ Klyroo is a family of independent .NET libraries that compose. Each one has its 
 
 Klyroo.Guides is built in the open, and a contribution of any size helps. A few places to start:
 
-- **Review a translation.** Only the English texts are reviewed. A native speaker's review of one `src/Klyroo.Guides/Localization/GuidesLocales.<Language>.cs` file is a complete pull request.
+- **Review a translation.** Only the English texts are reviewed. A native speaker's review of one `src/Klyroo.Guides.Core/Localization/GuidesLocales.<Language>.cs` file is a complete pull request.
 - **Pick a [good first issue](https://github.com/Klyroo/klyroo-guides/issues?q=is%3Aopen+label%3A%22good+first+issue%22).** Each one names the files to touch and how to check the result.
 - **Report what surprised you**, with a minimal reproduction, or ask in [Discussions](https://github.com/Klyroo/klyroo-guides/discussions).
 - **Join the community on [Discord](https://klyroo.xyz/discord/).** Ask for help, show what you build with Klyroo, and talk with the people who write it.

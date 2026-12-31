@@ -1,9 +1,9 @@
 namespace Klyroo.Guides;
 
 /// <summary>
-/// The built-in texts of <see cref="KlyGuideProvider"/>, <see cref="KlyGuideChecklist"/> and <see cref="KlyGuideBeacons"/>: buttons, counters and accessible names. There is one
+/// The built-in texts of the guides, the checklist and the beacons, in Blazor and in .NET MAUI: buttons, counters and accessible names. There is one
 /// set per locale of Klyroo.UI (<see cref="GuidesLocales"/>), and a component shows the set of its current locale. Change a set with
-/// <see cref="KlyrooGuidesOptions.Texts"/>.
+/// <c>KlyrooGuidesOptions.Texts</c>.
 /// </summary>
 /// <remarks>The titles and texts of your guides are yours: they are never translated. Give them a function to translate them, see <see cref="GuideText"/>.</remarks>
 /// <example>
