@@ -21,7 +21,7 @@ GuideService.StartAsync takes a guide of the catalog by its name, or a guide you
         <li>2026-041, paid</li>
         <li>2026-042, sent</li>
     </ul>
-    <KlyButton Label="Show me around" Variant="ButtonVariant.Outline" OnClick="@(() => Guides.StartAsync(_tour))" />
+    <KlyButton Label="Show me around" Variant="KlyButtonVariant.Outline" OnClick="@(() => Guides.StartAsync(_tour))" />
 </div>
 
 @code {
@@ -51,14 +51,14 @@ Advance says what moves the guide on: the Next button, a click on the target (Ta
     {
         <form class="flex items-end gap-2" data-guide="action-form" @onsubmit="SaveAsync">
             <div class="min-w-0 flex-1"><KlyInput @bind-Value="_name" Placeholder="Name" aria-label="Name of the customer" /></div>
-            <KlyButton Type="ButtonType.Submit" Label="Save" />
+            <KlyButton Type="KlyButtonType.Submit" Label="Save" />
         </form>
     }
     @if (_saved is not null)
     {
         <p class="m-0 text-sm" role="status">@_saved is saved.</p>
     }
-    <KlyButton Label="Teach me" Variant="ButtonVariant.Outline" OnClick="StartAsync" />
+    <KlyButton Label="Teach me" Variant="KlyButtonVariant.Outline" OnClick="StartAsync" />
 </div>
 
 @code {
