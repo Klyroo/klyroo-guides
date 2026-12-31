@@ -9,6 +9,8 @@ internal static class GuideRoute
     private static ReadOnlySpan<char> Path(string route)
     {
         var end = route.AsSpan().IndexOfAny('?', '#');
-        return (end < 0 ? route : route.AsSpan(0, end)).Trim('/');
+        var path = (end < 0 ? route : route.AsSpan(0, end)).Trim('/');
+        // "./" is the usual way to write the home page in a link, and "./invoices" is "invoices".
+        return path is "." ? [] : path.StartsWith("./") ? path[2..] : path;
     }
 }

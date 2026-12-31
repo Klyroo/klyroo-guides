@@ -24,6 +24,10 @@ All notable changes to this project are documented in this file. The format is b
 - The browser module no longer runs on each frame while a step is shown. It listens to scrolls, sizes, transitions and changes of the page, and follows a target that moves with an `IntersectionObserver`.
 - A step whose target is behind the dialog of the step before it waits until the dialog closes.
 
+### Fixed
+
+- A step whose `Route` is `"./"` or starts with `./` shows. The address was taken for another page than the one it leads to, so the guide paused itself as soon as it got there.
+
 ## [0.1.0-preview.4]
 
 The first release. It has the version of the other Klyroo packages, and works with Klyroo.UI 0.1.0-preview.4.

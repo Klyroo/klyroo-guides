@@ -32,6 +32,7 @@ public sealed class ProviderTests : BunitContext
                 ],
             })
             .Add(new Guide("reports") { Title = "Reports", AutoStart = true, Steps = [new("one") { Title = "Reports", Target = "report", Route = "reports" }] })
+            .Add(new Guide("home") { Title = "Home", Steps = [new("chart") { Title = "Chart", Target = "chart", Route = "./" }, new("list") { Title = "List", Target = "list", Route = "./invoices" }] })
             .Add(new Guide("import")
             {
                 Title = "Import",
@@ -107,6 +108,21 @@ public sealed class ProviderTests : BunitContext
         // Stored before the page changes: a page that loads again continues here.
         Assert.Equal("create", Assert.Single(await _store.LoadAsync(Xunit.TestContext.Current.CancellationToken)).StepId);
         Assert.Empty(provider.FindAll("[data-slot=guide-next]"));
+    }
+
+    [Fact]
+    public async Task A_route_written_as_a_relative_link_is_the_page_it_leads_to()
+    {
+        var provider = await StartAsync("home");
+        Assert.Equal(("chart", GuideStatus.InProgress), (LastStep["id"], Guides.ProgressOf("home")!.Status));
+        Assert.Equal("Chart", provider.Find("[data-slot=guide-title]").TextContent);
+
+        await provider.InvokeAsync(Guides.NextAsync);
+        Assert.Equal("http://localhost/invoices", Navigation.Uri);
+        provider.WaitForAssertion(() => Assert.Equal("List", provider.Find("[data-slot=guide-title]").TextContent));
+        // Already there: the guide does not go to the page again, and stays when it does.
+        await provider.InvokeAsync(() => Navigation.NavigateTo("invoices"));
+        Assert.Equal("list", Guides.Step!.Id);
     }
 
     [Fact]
