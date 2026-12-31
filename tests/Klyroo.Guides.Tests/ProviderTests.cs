@@ -3,6 +3,7 @@ using Klyroo.Guides.Internal;
 using Klyroo.UI;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.JSInterop;
 using Xunit;
 
@@ -12,6 +13,8 @@ public sealed class ProviderTests : BunitContext
 {
     private readonly BunitJSModuleInterop _module;
     private readonly InMemoryGuideProgressStore _store = new();
+    private readonly LogOf _log = new();
+    private Func<GuideStepContext, CancellationToken, Task>? _prepare;
 
     public ProviderTests()
     {
@@ -28,7 +31,23 @@ public sealed class ProviderTests : BunitContext
                     new("end") { Title = "The end", Target = "list", Interactive = true },
                 ],
             })
-            .Add(new Guide("reports") { Title = "Reports", AutoStart = true, Steps = [new("one") { Title = "Reports", Target = "report", Route = "reports" }] }));
+            .Add(new Guide("reports") { Title = "Reports", AutoStart = true, Steps = [new("one") { Title = "Reports", Target = "report", Route = "reports" }] })
+            .Add(new Guide("home") { Title = "Home", Steps = [new("chart") { Title = "Chart", Target = "chart", Route = "./" }, new("list") { Title = "List", Target = "list", Route = "./invoices" }] })
+            .Add(new Guide("import")
+            {
+                Title = "Import",
+                Steps =
+                [
+                    new("source")
+                    {
+                        Title = "Where are your contacts?",
+                        Choices = [new("file") { Label = "In a file", NextStepId = "upload" }, new("none") { Label = "Nowhere", NextStepId = Guide.End }],
+                    },
+                    new("connect") { Title = "Connect", NextStepId = Guide.End },
+                    new("upload") { Title = "Upload", Target = "upload", Route = "contacts", OnBeforeShowAsync = (context, stop) => _prepare?.Invoke(context, stop) ?? Task.CompletedTask },
+                ],
+            }));
+        Services.AddSingleton<ILoggerFactory>(_log);
         SetRendererInfo(new RendererInfo("Server", true));
         _module = JSInterop.SetupModule(GuideScript.ModulePath);
         _module.Mode = JSRuntimeMode.Loose;
@@ -89,6 +108,21 @@ public sealed class ProviderTests : BunitContext
         // Stored before the page changes: a page that loads again continues here.
         Assert.Equal("create", Assert.Single(await _store.LoadAsync(Xunit.TestContext.Current.CancellationToken)).StepId);
         Assert.Empty(provider.FindAll("[data-slot=guide-next]"));
+    }
+
+    [Fact]
+    public async Task A_route_written_as_a_relative_link_is_the_page_it_leads_to()
+    {
+        var provider = await StartAsync("home");
+        Assert.Equal(("chart", GuideStatus.InProgress), (LastStep["id"], Guides.ProgressOf("home")!.Status));
+        Assert.Equal("Chart", provider.Find("[data-slot=guide-title]").TextContent);
+
+        await provider.InvokeAsync(Guides.NextAsync);
+        Assert.Equal("http://localhost/invoices", Navigation.Uri);
+        provider.WaitForAssertion(() => Assert.Equal("List", provider.Find("[data-slot=guide-title]").TextContent));
+        // Already there: the guide does not go to the page again, and stays when it does.
+        await provider.InvokeAsync(() => Navigation.NavigateTo("invoices"));
+        Assert.Equal("list", Guides.Step!.Id);
     }
 
     [Fact]
@@ -183,6 +217,63 @@ public sealed class ProviderTests : BunitContext
     }
 
     [Fact]
+    public async Task The_answers_of_a_step_are_buttons_in_place_of_Next()
+    {
+        var provider = await StartAsync("import");
+        Assert.Equal(["In a file", "Nowhere"], provider.FindAll("[data-slot=guide-choices] button").Select(b => b.TextContent.Trim()));
+        Assert.Empty(provider.FindAll("[data-slot=guide-next]"));
+        provider.Find("[data-choice=file]").Click();
+        Assert.Equal("Upload", provider.Find("[data-slot=guide-title]").TextContent);
+        Assert.Equal("Step 2 of 2", provider.Find("[data-slot=guide-progress]").TextContent);
+        provider.Find("[data-slot=guide-back]").Click();
+        Assert.Equal("source", Guides.Step!.Id);
+        provider.Find("[data-choice=none]").Click();
+        Assert.Equal(GuideStatus.Completed, Guides.ProgressOf("import")!.Status);
+    }
+
+    [Fact]
+    public async Task A_step_waits_for_its_page_and_its_hook_before_the_script_shows_it()
+    {
+        var open = new TaskCompletionSource();
+        var page = "";
+        _prepare = (context, _) =>
+        {
+            page = Navigation.Uri;
+            Assert.Same(Services.GetRequiredService<IGuideProgressStore>(), context.Services!.GetRequiredService<IGuideProgressStore>());
+            return open.Task;
+        };
+        var provider = await StartAsync("import");
+        provider.Find("[data-choice=file]").Click();
+        provider.WaitForAssertion(() => Assert.Equal("http://localhost/contacts", page));
+        Assert.Equal("wait", _module.Invocations.Last().Identifier);
+        Assert.Equal("source", LastStep["id"]);
+        open.SetResult();
+        provider.WaitForAssertion(() => Assert.Equal("upload", LastStep["id"]));
+        Assert.Single(_module.Invocations, i => i.Identifier == "wait");
+    }
+
+    [Fact]
+    public async Task A_hook_that_fails_is_logged_and_the_step_shows()
+    {
+        _prepare = (_, _) => throw new InvalidOperationException("no drawer");
+        var provider = await StartAsync("import");
+        provider.Find("[data-choice=file]").Click();
+        provider.WaitForAssertion(() => Assert.Equal("upload", LastStep["id"]));
+        var (level, message, exception) = Assert.Single(_log.Entries, e => e.Exception is not null);
+        Assert.Equal((LogLevel.Error, "no drawer"), (level, exception!.Message));
+        Assert.Contains("'upload' of the guide 'import'", message);
+    }
+
+    [Fact]
+    public async Task The_guide_is_alone_in_the_element_the_script_takes_it_from_and_puts_it_back_in()
+    {
+        var provider = await StartAsync();
+        var home = provider.Find("[data-slot=guide-home]");
+        Assert.Equal("guide", Assert.Single(home.Children).GetAttribute("data-slot"));
+        Assert.Contains("contents", home.ClassList);
+    }
+
+    [Fact]
     public async Task A_script_that_cannot_load_pauses_the_guide_instead_of_breaking_the_page()
     {
         _module.SetupVoid("show", _ => true).SetException(new JSException("blocked"));
@@ -197,5 +288,17 @@ public sealed class ProviderTests : BunitContext
         context.Services.AddKlyrooUi();
         Assert.Contains("AddKlyrooGuides()", Assert.Throws<InvalidOperationException>(() => context.Render<KlyGuideProvider>()).Message);
         Assert.Contains("AddKlyrooGuides()", Assert.Throws<InvalidOperationException>(() => context.Render<KlyGuideChecklist>()).Message);
+    }
+
+    private sealed class LogOf : ILoggerFactory, ILogger
+    {
+        public List<(LogLevel Level, string Message, Exception? Exception)> Entries { get; } = [];
+        public ILogger CreateLogger(string categoryName) => this;
+        public void AddProvider(ILoggerProvider provider) { }
+        public void Dispose() { }
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+            Entries.Add((logLevel, formatter(state, exception), exception));
     }
 }

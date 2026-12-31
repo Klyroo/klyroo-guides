@@ -73,10 +73,18 @@ public sealed class GuideServiceTests
         Assert.Equal(2, guides.Count);
         await guides.NextAsync();
         Assert.Equal(("c", 2), (guides.Step!.Id, guides.Position));
+        // The user never saw it: Back goes to the step they came from, and the way forward has it now.
         skip = false;
-        Assert.Equal((3, 3), (guides.Position, guides.Count));
+        Assert.Equal((2, 2), (guides.Position, guides.Count));
         await guides.BackAsync();
+        Assert.Equal(("a", 3), (guides.Step!.Id, guides.Count));
+        await guides.NextAsync();
         Assert.Equal("b", guides.Step!.Id);
+        // A step that is left out since the user saw it is passed over.
+        await guides.NextAsync();
+        skip = true;
+        await guides.BackAsync();
+        Assert.Equal("a", guides.Step!.Id);
     }
 
     [Fact]
@@ -212,8 +220,8 @@ public sealed class GuideServiceTests
         Assert.Equal("b", guides.Step!.Id);
         await guides.ReportMissingTargetAsync("b");
         Assert.Equal("c", guides.Step!.Id);
+        // The user never saw b.
         await guides.BackAsync();
-        await guides.ReportMissingTargetAsync("b");
         Assert.Equal("a", guides.Step!.Id);
         // Nothing before: the user gets back the step they left.
         await guides.ReportMissingTargetAsync("a");

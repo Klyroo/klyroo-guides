@@ -1,9 +1,9 @@
 namespace Klyroo.Guides;
 
 /// <summary>
-/// The built-in texts of <see cref="KlyGuideProvider"/> and <see cref="KlyGuideChecklist"/>: buttons, counters and accessible names. There is one
+/// The built-in texts of the guides, the checklist and the beacons, in Blazor and in .NET MAUI: buttons, counters and accessible names. There is one
 /// set per locale of Klyroo.UI (<see cref="GuidesLocales"/>), and a component shows the set of its current locale. Change a set with
-/// <see cref="KlyrooGuidesOptions.Texts"/>.
+/// <c>KlyrooGuidesOptions.Texts</c>.
 /// </summary>
 /// <remarks>The titles and texts of your guides are yours: they are never translated. Give them a function to translate them, see <see cref="GuideText"/>.</remarks>
 /// <example>
@@ -50,4 +50,13 @@ public sealed record GuidesTexts
 
     /// <summary>What a screen reader says for the check mark of a completed guide (<c>"Completed"</c>).</summary>
     public string Completed { get; init; } = "Completed";
+
+    /// <summary>The accessible name of the dot of a beacon, given its title (<c>"Tip: Export to Excel"</c>).</summary>
+    public Func<string, string> Tip { get; init; } = title => $"Tip: {title}";
+
+    /// <summary>The button that dismisses a beacon (<c>"Got it"</c>).</summary>
+    public string GotIt { get; init; } = "Got it";
+
+    /// <summary>The button of a beacon that starts a guide (<c>"Show me how"</c>).</summary>
+    public string ShowMe { get; init; } = "Show me how";
 }

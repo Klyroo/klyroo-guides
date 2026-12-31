@@ -16,5 +16,8 @@ public static partial class GuidesLocales
         Continue = "Continuar",
         Replay = "Ver novamente",
         Completed = "Concluído",
+        Tip = title => $"Dica: {title}",
+        GotIt = "Percebi",
+        ShowMe = "Mostrar como",
     };
 }

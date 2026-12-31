@@ -9,8 +9,10 @@ namespace Klyroo.Guides;
 /// <see cref="KlyrooOptions"/> (<see cref="KlyrooOptions.Extension{T}"/>). Configure it with <c>services.AddKlyrooGuides(g =&gt; ...)</c>, in code
 /// shared by the server and the WebAssembly client.
 /// </summary>
-public sealed class KlyrooGuidesOptions
+public sealed class KlyrooGuidesOptions : Klyroo.UI.Theming.IKlyThemeExtension
 {
+    IEnumerable<Klyroo.UI.Theming.ComponentTheme> Klyroo.UI.Theming.IKlyThemeExtension.AllThemes => [Guide, Checklist, Beacon];
+
     /// <summary>Creates the options with no guide and the built-in texts of <see cref="GuidesLocales"/>.</summary>
     public KlyrooGuidesOptions() { }
 
@@ -22,6 +24,9 @@ public sealed class KlyrooGuidesOptions
 
     /// <summary>The look of <see cref="KlyGuideChecklist"/>. Add classes in <c>AddKlyrooGuides</c>.</summary>
     public ComponentTheme Checklist { get; } = GuidesThemes.Checklist();
+
+    /// <summary>The look of <see cref="KlyGuideBeacons"/>. Add classes in <c>AddKlyrooGuides</c>.</summary>
+    public ComponentTheme Beacon { get; } = GuidesThemes.Beacon();
 
     /// <summary>How long a step waits for its target to come on the page (data that loads, a page that renders) before the guide goes on without it. 5 seconds by default.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is negative.</exception>
@@ -45,6 +50,16 @@ public sealed class KlyrooGuidesOptions
     public KlyrooGuidesOptions Add(Guide guide)
     {
         Catalog.Add(guide);
+        return this;
+    }
+
+    /// <summary>Adds a beacon: a dot on an element of the page, shown by <see cref="KlyGuideBeacons"/>.</summary>
+    /// <param name="beacon">The beacon.</param>
+    /// <returns>The same options, for chaining.</returns>
+    /// <exception cref="ArgumentException">The beacon is not valid or its name is taken, see <see cref="GuideCatalog.AddBeacon"/>.</exception>
+    public KlyrooGuidesOptions AddBeacon(GuideBeacon beacon)
+    {
+        Catalog.AddBeacon(beacon);
         return this;
     }
 

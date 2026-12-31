@@ -2,6 +2,7 @@ using Klyroo.Guides.Internal;
 using Klyroo.UI.Theming;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 
 namespace Klyroo.Guides;
 
@@ -34,7 +35,15 @@ public static class KlyrooGuidesServiceCollectionExtensions
     private static GuideService CreateService(IServiceProvider services)
     {
         var options = services.GetRequiredService<KlyrooOptions>().Extension<KlyrooGuidesOptions>();
-        var guides = new GuideService(options.Catalog, services.GetRequiredService<IGuideProgressStore>(), services.GetService<TimeProvider>());
+        var guides = new GuideService(options.Catalog, services.GetRequiredService<IGuideProgressStore>(), services.GetService<TimeProvider>(), services);
+        var log = services.GetService<ILoggerFactory>()?.CreateLogger("Klyroo.Guides");
+        guides.Occurred += happened =>
+        {
+            if (happened.Kind == GuideEventKind.Failed)
+            {
+                log?.LogError(happened.Exception, "A hook of the step '{Step}' of the guide '{Guide}' failed, or its page could not be opened. The guide goes on.", happened.Step?.Id, happened.Guide.Id);
+            }
+        };
         if (services.GetRequiredService<GuidesWarnings>() is { Enabled: true } warnings)
         {
             guides.Occurred += happened =>

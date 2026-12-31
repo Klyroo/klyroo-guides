@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Reflection;
 using Bunit;
 using Klyroo.Guides.Internal;
@@ -36,14 +37,38 @@ public sealed class OptionsTests
                 {
                     string s => s,
                     Func<int, int, string> f => f(2, 5),
+                    Func<string, string> f => f("25"),
                     _ => throw new InvalidOperationException($"{property.Name} has an unexpected type."),
                 };
                 Assert.False(string.IsNullOrWhiteSpace(shown), $"{code}.{property.Name}");
                 if (property.PropertyType != typeof(string)) Assert.True(shown.Contains('2') && shown.Contains('5'), $"{code}.{property.Name}: {shown}");
             }
-            if (code != "en") Assert.NotEqual(GuidesLocales.En.Next, texts.Next);
+            if (code != "en")
+            {
+                Assert.NotEqual(GuidesLocales.En.Next, texts.Next);
+                Assert.NotEqual(GuidesLocales.En.GotIt, texts.GotIt);
+                Assert.NotEqual(GuidesLocales.En.ShowMe, texts.ShowMe);
+            }
         }
     }
+
+    [Fact]
+    public void An_assembly_compiled_when_the_texts_were_in_the_Blazor_package_still_finds_them()
+    {
+        Assert.Equal("Klyroo.Guides.Core", typeof(GuidesTexts).Assembly.GetName().Name);
+        Assert.Same(typeof(GuidesTexts), typeof(KlyGuideProvider).Assembly.GetType("Klyroo.Guides.GuidesTexts"));
+        Assert.Same(typeof(GuidesLocales), typeof(KlyGuideProvider).Assembly.GetType("Klyroo.Guides.GuidesLocales"));
+    }
+
+    [Theory]
+    [InlineData("fr-CA", "fr")]
+    [InlineData("pt-BR", "pt-BR")]
+    [InlineData("pt-PT", "pt")]
+    [InlineData("zh-CN", "zh-Hans")]
+    [InlineData("tr", "en")]
+    [InlineData("", "en")]
+    public void A_culture_gets_the_texts_of_its_language(string culture, string code) =>
+        Assert.Same(GuidesLocales.Tables[code], GuidesLocales.Resolve(CultureInfo.GetCultureInfo(culture)));
 
     [Fact]
     public void Guides_and_texts_add_up_over_several_calls()

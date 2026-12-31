@@ -68,6 +68,37 @@ public sealed record GuideStep
     /// <summary>Leaves the step out when it returns <see langword="true"/>: a feature the user has no access to, something already done. It is called each time the guide looks for a step to show, in both directions.</summary>
     public Func<bool>? SkipWhen { get; init; }
 
+    /// <summary>
+    /// The step that follows this one, when it is not the one below it in the list: the name of a step, or <see cref="Guide.End"/> to complete the guide
+    /// here. A step that <see cref="SkipWhen"/> leaves out is passed over, and the guide goes where that step leads.
+    /// </summary>
+    public string? NextStepId { get; init; }
+
+    /// <summary>
+    /// Asks the user what comes next: the card shows these buttons in place of the Next button. Each one leads to a step of its own
+    /// (<see cref="GuideChoice.NextStepId"/>), and Back returns here. Empty by default.
+    /// </summary>
+    public IReadOnlyList<GuideChoice> Choices { get; init; } = [];
+
+    /// <summary>
+    /// Prepares the page before the step shows: opens the drawer or the tab that holds its target, loads something. It runs once the guide is on the
+    /// <see cref="Route"/> of the step, each time the step comes, in both directions. The guide shows nothing until the task ends.
+    /// </summary>
+    /// <remarks>
+    /// The token is canceled when the guide leaves the step before the task ended: the user closed the guide, or went on. What comes next waits for the task
+    /// to end, so give the token to what takes time. An exception does not stop the guide: it raises <see cref="GuideEventKind.Failed"/>, and the step
+    /// shows, or is left out when its target is not there.
+    /// </remarks>
+    public Func<GuideStepContext, CancellationToken, Task>? OnBeforeShowAsync { get; init; }
+
+    /// <summary>
+    /// Puts the page back after the guide left the step, in any way: next, back, closed, paused, completed, or left out because its target was missing. The
+    /// next step waits for the task to end. It runs for each step whose turn came, also when <see cref="OnBeforeShowAsync"/> failed or was canceled, so
+    /// what one opened the other can close.
+    /// </summary>
+    /// <remarks>It is not canceled. An exception does not stop the guide: it raises <see cref="GuideEventKind.Failed"/>.</remarks>
+    public Func<GuideStepContext, Task>? OnAfterLeaveAsync { get; init; }
+
     /// <summary>Whether the user can use the target while the step is shown.</summary>
     public bool IsTargetUsable => Target is not null && (Interactive || Advance != GuideAdvance.Button);
 }

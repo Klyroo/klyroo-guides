@@ -25,6 +25,23 @@ public enum GuideStatus
 /// <param name="UpdatedAt">When the progress last changed.</param>
 public sealed record GuideProgress(string GuideId, int Version, GuideStatus Status, string? StepId, DateTimeOffset UpdatedAt)
 {
+    /// <summary>
+    /// The steps the user went through before <see cref="StepId"/>, in order, so that Back returns to them after a reload. Only a guide in progress whose
+    /// steps branch (<see cref="GuideStep.NextStepId"/>, <see cref="GuideStep.Choices"/>) has them. A store may leave them out: Back then follows the
+    /// shortest way to the step.
+    /// </summary>
+    public IReadOnlyList<string>? Visited { get; init; }
+
+    /// <summary>Whether two entries hold the same progress, the visited steps included.</summary>
+    /// <param name="other">The other entry.</param>
+    public bool Equals(GuideProgress? other) =>
+        ReferenceEquals(this, other)
+        || (other is not null && GuideId == other.GuideId && Version == other.Version && Status == other.Status && StepId == other.StepId && UpdatedAt == other.UpdatedAt
+            && (Visited ?? []).SequenceEqual(other.Visited ?? [], StringComparer.Ordinal));
+
+    /// <inheritdoc />
+    public override int GetHashCode() => HashCode.Combine(GuideId, Version, Status, StepId, UpdatedAt);
+
     /// <summary>Writes progress as JSON, for a store that keeps text (a column, a cookie, the storage of the browser).</summary>
     /// <param name="progress">The progress of one user, one entry per guide.</param>
     /// <returns>A JSON array.</returns>

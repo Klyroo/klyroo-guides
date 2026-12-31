@@ -35,7 +35,7 @@
                             <span class="@_slots["description"]">@guide.Description.Value</span>
                         }
                     </div>
-                    <KlyButton Size="KlySize.Sm" Color="KlyColor.Neutral" Variant="@(status == GuideStatus.Completed ? ButtonVariant.Ghost : ButtonVariant.Outline)"
+                    <KlyButton Size="KlySize.Sm" Color="KlyColor.Neutral" Variant="@(status == GuideStatus.Completed ? KlyButtonVariant.Ghost : KlyButtonVariant.Outline)"
                                Label="@ActionOf(status)" aria-label="@($"{ActionOf(status)}: {guide.Title.Value}")" data-slot="guide-checklist-start" OnClick="@(() => Service.StartAsync(guide, resume: true))" />
                 </li>
             }

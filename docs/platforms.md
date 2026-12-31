@@ -4,20 +4,21 @@ What runs where, what each environment needs, and the limitations of this versio
 
 ## Packages at a glance
 
-| | `Klyroo.Guides.Core` | `Klyroo.Guides` |
-| :--- | :--- | :--- |
-| Target frameworks | `net10.0`, `net11.0` | `net10.0`, `net11.0` |
-| Depends on | nothing | `Klyroo.Guides.Core`, `Klyroo.UI` |
-| `IsTrimmable` | yes | yes |
-| `IsAotCompatible` | yes | not declared |
-| Declared platforms | any | `browser`, `ios`, `android`, `maccatalyst`, `windows` |
-| Static web assets | none | `klyroo-guides.css`, `klyroo-guides.js` |
+| | `Klyroo.Guides.Core` | `Klyroo.Guides` | `Klyroo.Guides.Maui` |
+| :--- | :--- | :--- | :--- |
+| Target frameworks | `net10.0`, `net11.0` | `net10.0`, `net11.0` | `net11.0`, plus its Android, iOS, Mac Catalyst and Windows targets |
+| Depends on | nothing | `Klyroo.Guides.Core`, `Klyroo.UI` | `Klyroo.Guides.Core`, `Klyroo.UI.Maui` |
+| `IsTrimmable` | yes | yes | not declared |
+| `IsAotCompatible` | yes | not declared | not declared |
+| Declared platforms | any | `browser`, `ios`, `android`, `maccatalyst`, `windows` | one target per platform |
+| Static web assets | none | `klyroo-guides.css`, `klyroo-guides.js` | none |
+| On NuGet | yes | yes | no, built from source |
 
 ## Render modes
 
 | Render mode | What works |
 | :--- | :--- |
-| Static server rendering | No guide is shown. A checklist renders, with every guide as not started and buttons that do nothing; with `HideWhenCompleted` it renders nothing. |
+| Static server rendering | No guide is shown. A checklist renders, with every guide as not started and buttons that do nothing; with `HideWhenCompleted` it renders nothing. No beacon is shown. |
 | Interactive Server | Everything. `GuideService` is one instance per circuit. |
 | Interactive WebAssembly | Everything. Call `AddKlyrooGuides` in the client project. |
 | Interactive Auto | Everything. Call `AddKlyrooGuides` in both projects, with the same guides. The two sides have their own `GuideService` and share the progress through the store. |
@@ -65,7 +66,11 @@ public partial class App : Microsoft.Maui.Controls.Application
 
 Guides were tried by hand in a .NET 11 app on an Android 16 emulator: steps, a change of page, the progress after a restart, the back button, the keyboard and rotation. iOS, Mac Catalyst, Windows and screen readers on a phone were not. The test suite does not run on a device or an emulator: test your guides on your target platforms.
 
-There are no native MAUI controls. A native app can use `Klyroo.Guides.Core` and draw the steps itself.
+## Native .NET MAUI
+
+[`Klyroo.Guides.Maui`](../src/Klyroo.Guides.Maui/README.md) shows the guides, the checklist and the beacons on native pages, with no web view: a hole in a dark layer around the target, navigation through Shell, the progress in the preferences of the app, and announcements for a screen reader. See [Guide the user in a native MAUI app](guides.md#guide-the-user-in-a-native-maui-app).
+
+Its tests run on the plain `net11.0` target, with a real Shell and no device. It compiles for Android, and was never run on a device or an emulator, with TalkBack or with VoiceOver. Its README lists what it does not do.
 
 ## NativeAOT and trimming
 
@@ -79,10 +84,11 @@ dotnet publish examples/GuidesCoreExample -c Release -r linux-x64 -p:PublishAot=
 
 ## Known limitations
 
-- **A step cannot point into a modal dialog.** The browser makes everything outside an open modal unavailable, the card of the guide included. The guide hides while a modal is open and comes back after. Put the step on the button that opens the dialog, and the next one after it closes.
+- **A modal dialog that does not hold the target hides the guide.** The browser makes everything outside an open modal unavailable, the card included. The guide comes back when the dialog closes. A target inside the dialog works, see [Point into a dialog](guides.md#point-into-a-dialog).
 - **A step points at one element.** To light a group, put `data-guide` on the element around it.
 - **A target inside an `iframe` is not found.** Put the attribute on the `iframe`.
 - **Automatic starts need the catalog.** A guide built in a component is started by that component.
 - **The guides of the catalog are shared by all users**, so their conditions cannot read a scoped service, see [Leave out a step or a guide](guides.md#leave-out-a-step-or-a-guide).
+- **A beacon points at one element too**, the first visible one with the name of its target.
 - **Two tabs have two guides.** They share the stored progress, but a step passed in one does not move the other.
 - **Only the English texts are reviewed.** The other eleven sets are drafts you can correct with `KlyrooGuidesOptions.Texts`.

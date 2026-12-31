@@ -21,7 +21,7 @@ The list shows the guides added in AddKlyrooGuides, or the ones GuideIds names. 
         <KlyButton Label="Save" data-guide="example-save" />
     </div>
 
-    <KlyButton Label="Forget the progress" Variant="ButtonVariant.Ghost" Size="KlySize.Sm" OnClick="ForgetAsync" />
+    <KlyButton Label="Forget the progress" Variant="KlyButtonVariant.Ghost" Size="KlySize.Sm" OnClick="ForgetAsync" />
 </div>
 
 @code {

@@ -16,6 +16,12 @@ public sealed class GuideModelTests
         Assert.Contains("empty Target", Assert.Throws<ArgumentException>(() => catalog.Add(With(new GuideStep("a") { Title = "A", Target = " " }))).Message);
         catalog.Add(With(new GuideStep("a") { Title = "A" }));
         Assert.Contains("already added", Assert.Throws<ArgumentException>(() => catalog.Add(With(new GuideStep("a") { Title = "A" }))).Message);
+        Assert.Contains("leads to 'nowhere'", Assert.Throws<ArgumentException>(() => catalog.Add(With(new GuideStep("a") { Title = "A", NextStepId = "nowhere" }))).Message);
+        Assert.Contains("leads to 'nowhere'", Assert.Throws<ArgumentException>(() => catalog.Add(With(new GuideStep("a") { Title = "A", Choices = [new("x") { Label = "X", NextStepId = "nowhere" }] }))).Message);
+        Assert.Contains("two choices named 'x'", Assert.Throws<ArgumentException>(() => catalog.Add(With(new GuideStep("a") { Title = "A", Choices = [new("x") { Label = "X" }, new("x") { Label = "Y" }] }))).Message);
+        Assert.Contains("leave Advance out", Assert.Throws<ArgumentException>(() => catalog.Add(With(new GuideStep("a") { Title = "A", Advance = GuideAdvance.App, Choices = [new("x") { Label = "X" }] }))).Message);
+        Assert.Contains("go round", Assert.Throws<ArgumentException>(() => catalog.Add(With(new("a") { Title = "A" }, new("b") { Title = "B", NextStepId = "a" }))).Message);
+        Assert.Throws<ArgumentException>(() => new GuideChoice(" ") { Label = "x" });
         Assert.Throws<ArgumentException>(() => new Guide(" ") { Title = "x", Steps = [] });
         Assert.Throws<ArgumentException>(() => new GuideStep("") { Title = "x" });
     }
@@ -40,8 +46,12 @@ public sealed class GuideModelTests
         [
             new("a", 2, GuideStatus.InProgress, "second", new DateTimeOffset(2026, 12, 30, 10, 0, 0, TimeSpan.Zero)),
             new("b", 1, GuideStatus.Completed, null, DateTimeOffset.UnixEpoch),
+            new("c", 1, GuideStatus.InProgress, "third", DateTimeOffset.UnixEpoch) { Visited = ["first", "second"] },
         ];
         var json = GuideProgress.Serialize(progress);
+        Assert.Contains("\"visited\":[\"first\",\"second\"]", json);
+        Assert.Single(json.Split("visited").Skip(1));
+        Assert.NotEqual(progress[2], progress[2] with { Visited = ["first"] });
         Assert.Contains("\"guideId\":\"a\"", json);
         Assert.Contains("\"status\":\"InProgress\"", json);
         Assert.Equal(progress, GuideProgress.Deserialize(json));
