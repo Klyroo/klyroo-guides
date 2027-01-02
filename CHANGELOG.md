@@ -6,6 +6,8 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.2.0-preview.1]
+
 ### Added
 
 - Guides with branches: `GuideStep.Choices` asks a question whose answers lead to different steps, `GuideStep.NextStepId` jumps to another step, and `Guide.End` ends the guide. `GuideService.ChooseAsync` gives an answer from code, and `GuideEventKind.ChoiceMade` reports it with `GuideEvent.Choice`. A guide that would go round without end is refused.
